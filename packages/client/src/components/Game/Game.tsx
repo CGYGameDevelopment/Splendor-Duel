@@ -24,7 +24,9 @@ export function Game({ session }: GameProps) {
   const state = info.state;
 
   const myPlayerId = info.playerId;
-  const isMyTurn = state !== null && myPlayerId !== null && state.currentPlayer === myPlayerId;
+  // Moves cannot be sent while the connection is down, so none are offered.
+  const reconnecting = info.status === 'reconnecting';
+  const isMyTurn = !reconnecting && state !== null && myPlayerId !== null && state.currentPlayer === myPlayerId;
 
   // Single legal-move computation per state — every component below reads this.
   const legal = useMemo(
@@ -205,7 +207,7 @@ export function Game({ session }: GameProps) {
           <h1>Splendor Duel</h1>
           {!showGameOver && (
             <span className={`${styles.turnBanner} ${isMyTurn ? styles.turnMine : styles.turnTheirs}`}>
-              {isMyTurn ? 'Your move' : `${oppName}'s move`}
+              {reconnecting ? 'Reconnecting…' : isMyTurn ? 'Your move' : `${oppName}'s move`}
             </span>
           )}
         </div>
@@ -276,6 +278,7 @@ export function Game({ session }: GameProps) {
                 state={state}
                 legal={legal}
                 isMyTurn={isMyTurn}
+                reconnecting={reconnecting}
                 canUndo={info.canUndo}
                 selectionLength={tokenSelection.selected.length}
                 canConfirmTake={tokenSelection.canConfirm}

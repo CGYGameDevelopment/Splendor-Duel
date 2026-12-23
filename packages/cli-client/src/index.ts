@@ -421,10 +421,14 @@ async function handleMessage(msg: ServerMessage, ws: WebSocket): Promise<void> {
       await onStateUpdate(gameState, ws);
       break;
 
-    case 'OPPONENT_DISCONNECTED':
-      console.log('\nOpponent disconnected.');
+    case 'SEAT_TAKEN':
+      console.log('\nThis seat was taken over by a newer connection.');
       rl.close();
       ws.close();
+      break;
+
+    case 'OPPONENT_DISCONNECTED':
+      console.log(`\nOpponent disconnected. Waiting for them to return (seat held for ${Math.round(msg.graceMs / 1000)}s; Ctrl+C to leave).`);
       break;
 
     case 'ERROR':

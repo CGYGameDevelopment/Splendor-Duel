@@ -18,6 +18,8 @@ export interface TurnControlsProps {
   state: ClientGameState;
   legal: LegalMovesIndex;
   isMyTurn: boolean;
+  /** True while our own connection is being restored. */
+  reconnecting: boolean;
   canUndo: boolean;
   /** Indices currently picked by the user as a TAKE_TOKENS line. */
   selectionLength: number;
@@ -37,6 +39,7 @@ export function TurnControls({
   state,
   legal,
   isMyTurn,
+  reconnecting,
   canUndo,
   selectionLength,
   canConfirmTake,
@@ -54,7 +57,9 @@ export function TurnControls({
         <div className={styles.phaseLine}>
           <strong>{PHASE_LABEL[state.phase] ?? state.phase}</strong>
         </div>
-        <div className={styles.hint}>Waiting for opponent...</div>
+        <div className={styles.hint}>
+          {reconnecting ? 'Connection lost. Getting you back into the game...' : 'Waiting for opponent...'}
+        </div>
       </div>
     );
   }

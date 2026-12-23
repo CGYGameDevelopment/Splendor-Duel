@@ -98,7 +98,7 @@ describe('reconnecting', () => {
     // Arrange
     const { sessionId, host, guest } = startGame();
     const token = host.last('SESSION_CREATED')!.reconnectToken;
-    handleDisconnect(sessionId, 0);
+    handleDisconnect(sessionId, 0, asSocket(host));
 
     // Act
     const replacement = new FakeSocket();
@@ -120,7 +120,7 @@ describe('reconnecting', () => {
     // Arrange
     const { sessionId, host } = startGame();
     const token = host.last('SESSION_CREATED')!.reconnectToken;
-    handleDisconnect(sessionId, 0);
+    handleDisconnect(sessionId, 0, asSocket(host));
 
     // Act
     const replacement = new FakeSocket();
@@ -184,16 +184,34 @@ describe('reconnecting', () => {
     // Assert
     expect(seat).toBe(0);
     expect(host.closed).toBe(true);
+    expect(host.last('SEAT_TAKEN')).toBeDefined();
+  });
+
+  it('keeps the new socket seated when the one it replaced finally closes', () => {
+    // Arrange — a phone wakes and reconnects before its old socket has died.
+    const { sessionId, host, guest } = startGame();
+    const token = host.last('SESSION_CREATED')!.reconnectToken;
+    const replacement = new FakeSocket();
+    reconnectSession(sessionId, token, asSocket(replacement));
+
+    // Act
+    handleDisconnect(sessionId, 0, asSocket(host));
+
+    // Assert — the opponent sees no drop, and the seat still gets answers.
+    expect(guest.last('OPPONENT_DISCONNECTED')).toBeUndefined();
+    const guestReplacement = new FakeSocket();
+    reconnectSession(sessionId, guest.last('SESSION_JOINED')!.reconnectToken, asSocket(guestReplacement));
+    expect(guestReplacement.last('SESSION_RESUMED')?.opponentConnected).toBe(true);
   });
 });
 
 describe('the grace period', () => {
   it('tells the remaining player how long the seat is held', () => {
     // Arrange
-    const { sessionId, guest } = startGame();
+    const { sessionId, guest, host } = startGame();
 
     // Act
-    handleDisconnect(sessionId, 0);
+    handleDisconnect(sessionId, 0, asSocket(host));
 
     // Assert
     const notice = guest.last('OPPONENT_DISCONNECTED');
@@ -202,10 +220,10 @@ describe('the grace period', () => {
 
   it('keeps the session alive while one player is still connected', () => {
     // Arrange
-    const { sessionId } = startGame();
+    const { sessionId, host } = startGame();
 
     // Act — the host drops, the guest stays.
-    handleDisconnect(sessionId, 0);
+    handleDisconnect(sessionId, 0, asSocket(host));
     jest.advanceTimersByTime(10 * 60_000);
 
     // Assert
@@ -214,12 +232,12 @@ describe('the grace period', () => {
 
   it('holds the session briefly when both players drop, then discards it', () => {
     // Arrange
-    const { sessionId, host } = startGame();
+    const { sessionId, host, guest } = startGame();
     const token = host.last('SESSION_CREATED')!.reconnectToken;
 
     // Act
-    handleDisconnect(sessionId, 0);
-    handleDisconnect(sessionId, 1);
+    handleDisconnect(sessionId, 0, asSocket(host));
+    handleDisconnect(sessionId, 1, asSocket(guest));
 
     // Assert — still reclaimable immediately after the drop.
     const during = new FakeSocket();
@@ -228,12 +246,12 @@ describe('the grace period', () => {
 
   it('discards a session nobody returns to', () => {
     // Arrange
-    const { sessionId, host } = startGame();
+    const { sessionId, host, guest } = startGame();
     const token = host.last('SESSION_CREATED')!.reconnectToken;
 
     // Act
-    handleDisconnect(sessionId, 0);
-    handleDisconnect(sessionId, 1);
+    handleDisconnect(sessionId, 0, asSocket(host));
+    handleDisconnect(sessionId, 1, asSocket(guest));
     jest.advanceTimersByTime(10 * 60_000);
 
     // Assert
@@ -248,7 +266,7 @@ describe('the grace period', () => {
     const sessionId = createSession('Host', asSocket(host))!;
 
     // Act
-    handleDisconnect(sessionId, 0);
+    handleDisconnect(sessionId, 0, asSocket(host));
 
     // Assert
     expect(listSessions().some(s => s.sessionId === sessionId)).toBe(false);

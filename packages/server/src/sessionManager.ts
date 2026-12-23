@@ -331,6 +331,7 @@ export function reconnectSession(
   // — refusing would strand a player whose previous socket is half-open.
   const existing = session.connections[seat];
   if (existing && existing !== ws && existing.readyState === WebSocket.OPEN) {
+    send(existing, { type: 'SEAT_TAKEN' });
     existing.close();
   }
   session.connections[seat] = ws;
@@ -365,9 +366,13 @@ export function reconnectSession(
  * reload or a brief network drop does not end the game. Only when nobody has
  * come back within the grace period is it discarded.
  */
-export function handleDisconnect(sessionId: string, playerId: PlayerId): void {
+export function handleDisconnect(sessionId: string, playerId: PlayerId, ws: WebSocket): void {
   const session = sessions.get(sessionId);
   if (!session) return;
+
+  // A replaced socket closes after its successor is seated; the seat is not its
+  // to vacate any more.
+  if (session.connections[playerId] !== ws) return;
 
   session.connections[playerId] = null;
 

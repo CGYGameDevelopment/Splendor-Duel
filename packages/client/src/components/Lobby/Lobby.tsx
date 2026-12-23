@@ -113,6 +113,9 @@ export function Lobby({ session }: LobbyProps) {
         {info.status === 'connecting' && (
           <div className={styles.status}>Connecting...</div>
         )}
+        {info.status === 'reconnecting' && (
+          <div className={styles.status}>Reconnecting to your game...</div>
+        )}
         {info.status === 'opponent_disconnected' && (
           <div className={styles.error}>Opponent disconnected.</div>
         )}

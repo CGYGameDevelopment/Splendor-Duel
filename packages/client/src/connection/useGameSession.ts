@@ -7,6 +7,7 @@ export type ConnectionStatus =
   | 'connecting'
   | 'awaiting_session'   // connected but no session yet
   | 'waiting_for_opponent'
+  | 'reconnecting'       // connection lost; reclaiming our seat
   | 'in_game'
   | 'game_over'
   | 'opponent_disconnected'
@@ -47,11 +48,10 @@ export interface GameSession {
   reset: () => void;
 }
 
-type PendingIntent =
+type Intent =
   | { kind: 'create' }
   | { kind: 'join'; sessionId: string }
-  | { kind: 'reconnect'; sessionId: string; reconnectToken: string }
-  | null;
+  | { kind: 'reconnect'; sessionId: string; reconnectToken: string };
 
 /**
  * Where a seat's reconnect credentials live across a reload.
@@ -100,10 +100,18 @@ function clearResume(): void {
   } catch { /* as above */ }
 }
 
+/** How long the server may stay silent, when a reply is due, before we redial. */
+const REPLY_TIMEOUT_MS = 5_000;
+const RETRY_DELAY_MS = 2_000;
+
 export function useGameSession(): GameSession {
   const [info, setInfo] = useState<SessionInfo>(INITIAL);
   const wsRef = useRef<WebSocket | null>(null);
-  const pendingIntentRef = useRef<PendingIntent>(null);
+  /** Armed when a reply is due. Any message disarms it. */
+  const replyTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  /** Declares the current socket dead. */
+  const onLostRef = useRef<() => void>(() => {});
   // handleMessage is captured by closure inside the WS event listener; keep it
   // in a ref so any future additions that read state-from-closure stay correct.
   const handleMessageRef = useRef<(msg: ServerMessage) => void>(() => {});
@@ -122,13 +130,15 @@ export function useGameSession(): GameSession {
         case 'SESSION_RESUMED':
           return {
             ...prev,
-            status: msg.state.phase === 'game_over' ? 'game_over' : 'in_game',
+            // No opponent name means nobody has joined yet: still in the lobby.
+            status: msg.state.phase === 'game_over' ? 'game_over'
+              : msg.opponentName === null ? 'waiting_for_opponent' : 'in_game',
             sessionId: msg.sessionId,
             playerId: msg.playerId,
             state: msg.state,
             canUndo: msg.canUndo,
             opponentName: msg.opponentName,
-            errorMessage: msg.opponentConnected ? null : 'Opponent is disconnected.',
+            errorMessage: msg.opponentConnected || msg.opponentName === null ? null : 'Opponent is disconnected.',
           };
         case 'OPPONENT_RECONNECTED':
           return { ...prev, status: 'in_game', errorMessage: null };
@@ -184,44 +194,74 @@ export function useGameSession(): GameSession {
     }
   }, []);
 
-  const connect = useCallback((url: string, playerName: string, intent: PendingIntent) => {
-    if (wsRef.current) {
-      try { wsRef.current.close(); } catch { /* noop */ }
-    }
-    pendingIntentRef.current = intent;
-    setInfo({ ...INITIAL, status: 'connecting', playerName });
+  /** Drops the current socket. Its late events are ignored: see isCurrent. */
+  const disconnect = useCallback(() => {
+    clearTimeout(replyTimerRef.current);
+    clearTimeout(retryTimerRef.current);
+    const ws = wsRef.current;
+    wsRef.current = null;
+    try { ws?.close(); } catch { /* noop */ }
+  }, []);
+
+  const connect = useCallback((url: string, playerName: string, intent: Intent) => {
+    disconnect();
+    setInfo(prev => intent.kind === 'reconnect'
+      ? { ...prev, status: 'reconnecting', playerName, errorMessage: null }
+      : { ...INITIAL, status: 'connecting', playerName });
     const ws = new WebSocket(url);
     wsRef.current = ws;
+    const isCurrent = () => wsRef.current === ws;
+
+    // The connection is gone. With a seat to reclaim, keep trying for it.
+    const onLost = () => {
+      if (!isCurrent()) return;
+      disconnect();
+      const record = readResume();
+      if (record) {
+        setInfo(prev => ({ ...prev, status: 'reconnecting', errorMessage: null }));
+        retryTimerRef.current = setTimeout(() => reconnectTo(record), RETRY_DELAY_MS);
+      } else {
+        setInfo(prev => prev.status === 'game_over' ? prev : { ...prev, status: 'disconnected' });
+      }
+    };
+    const reconnectTo = (record: ResumeRecord) =>
+      connect(record.url, record.playerName, { kind: 'reconnect', ...record });
+
+    onLostRef.current = onLost;
+    if (intent.kind === 'reconnect') {
+      replyTimerRef.current = setTimeout(onLost, REPLY_TIMEOUT_MS);
+    }
 
     ws.addEventListener('open', () => {
-      setInfo(prev => ({ ...prev, status: 'awaiting_session' }));
-      const pending = pendingIntentRef.current;
-      pendingIntentRef.current = null;
-      if (pending?.kind === 'create') {
-        sendRaw(ws, { type: 'CREATE_SESSION', playerName });
-      } else if (pending?.kind === 'join') {
-        sendRaw(ws, { type: 'JOIN_SESSION', sessionId: pending.sessionId, playerName });
-      } else if (pending?.kind === 'reconnect') {
+      if (!isCurrent()) return;
+      if (intent.kind === 'reconnect') {
         sendRaw(ws, {
           type: 'RECONNECT_SESSION',
-          sessionId: pending.sessionId,
-          reconnectToken: pending.reconnectToken,
+          sessionId: intent.sessionId,
+          reconnectToken: intent.reconnectToken,
         });
+        return;
+      }
+      setInfo(prev => ({ ...prev, status: 'awaiting_session' }));
+      if (intent.kind === 'create') {
+        sendRaw(ws, { type: 'CREATE_SESSION', playerName });
+      } else {
+        sendRaw(ws, { type: 'JOIN_SESSION', sessionId: intent.sessionId, playerName });
       }
     });
 
+    // 'close' always follows, and decides whether to retry.
     ws.addEventListener('error', () => {
-      setInfo(prev => ({ ...prev, status: 'error', errorMessage: 'Connection failed' }));
+      if (!isCurrent()) return;
+      setInfo(prev => ({ ...prev, errorMessage: 'Connection failed' }));
     });
 
-    ws.addEventListener('close', () => {
-      wsRef.current = null;
-      setInfo(prev => prev.status === 'in_game' || prev.status === 'waiting_for_opponent'
-        ? { ...prev, status: 'opponent_disconnected' }
-        : prev.status === 'game_over' ? prev : { ...prev, status: 'disconnected' });
-    });
+    ws.addEventListener('close', onLost);
 
     ws.addEventListener('message', (ev) => {
+      if (!isCurrent()) return;
+      clearTimeout(replyTimerRef.current);
+
       let msg: ServerMessage;
       try {
         msg = JSON.parse(ev.data as string) as ServerMessage;
@@ -240,24 +280,34 @@ export function useGameSession(): GameSession {
         });
       }
       // A finished game cannot be rejoined, so stop advertising a seat in it.
-      if (msg.type === 'STATE_UPDATE' && msg.state.phase === 'game_over') {
+      if ((msg.type === 'STATE_UPDATE' || msg.type === 'SESSION_RESUMED') && msg.state.phase === 'game_over') {
         clearResume();
       }
-      // The token we presented was refused (expired session, or the grace
-      // period lapsed); drop it so we do not retry on the next reload.
-      if (msg.type === 'ERROR' && /reconnect token|Session not found/i.test(msg.message)) {
+      if (msg.type === 'SEAT_TAKEN') {
+        disconnect();
+        setInfo({ ...INITIAL, playerName, errorMessage: 'This game was opened in another tab.' });
+        return;
+      }
+      // The seat we held was refused (expired session, or the grace period
+      // lapsed); drop it so we do not keep retrying.
+      if (msg.type === 'ERROR' && readResume() && /reconnect token|Session not found/i.test(msg.message)) {
         clearResume();
+        disconnect();
+        setInfo({ ...INITIAL, playerName, errorMessage: 'That game is no longer available.' });
+        return;
       }
 
       handleMessageRef.current(msg);
     });
-  }, [sendRaw]);
+  }, [sendRaw, disconnect]);
 
   const connectAndCreate = useCallback((url: string, playerName: string) => {
+    clearResume();
     connect(url, playerName, { kind: 'create' });
   }, [connect]);
 
   const connectAndJoin = useCallback((url: string, playerName: string, sessionId: string) => {
+    clearResume();
     connect(url, playerName, { kind: 'join', sessionId });
   }, [connect]);
 
@@ -293,36 +343,44 @@ export function useGameSession(): GameSession {
   }, [sendRaw]);
 
   const reset = useCallback(() => {
-    if (wsRef.current) {
-      try { wsRef.current.close(); } catch { /* noop */ }
-    }
-    wsRef.current = null;
-    pendingIntentRef.current = null;
+    disconnect();
     // Leaving deliberately: do not resume back into the game on the next load.
     clearResume();
     setInfo(INITIAL);
-  }, []);
+  }, [disconnect]);
+
+  // Resume on mount, so a reload lands back at the table instead of the lobby.
+  // StrictMode's extra mount in development tears the first socket down and
+  // dials again.
+  useEffect(() => {
+    resume();
+    return disconnect;
+  }, [resume, disconnect]);
 
   /**
-   * Resume once on mount, so a reload lands back at the table instead of the
-   * lobby. Guarded by a ref because StrictMode mounts effects twice in
-   * development and two sockets would race for the seat.
+   * Phones suspend a page when the screen locks or another app opens, which
+   * kills the socket, sometimes without a close event. On return, redial at once
+   * if it is known to be gone; if it claims to be open, make it prove so.
    */
-  const resumeAttempted = useRef(false);
   useEffect(() => {
-    if (resumeAttempted.current) return;
-    resumeAttempted.current = true;
-    resume();
-  }, [resume]);
-
-  // cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (wsRef.current) {
-        try { wsRef.current.close(); } catch { /* noop */ }
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible' || !readResume()) return;
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) {
+        sendRaw(ws, { type: 'PING' });
+        clearTimeout(replyTimerRef.current);
+        replyTimerRef.current = setTimeout(() => onLostRef.current(), REPLY_TIMEOUT_MS);
+      } else {
+        resume();
       }
     };
-  }, []);
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('online', onReturn);
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('online', onReturn);
+    };
+  }, [resume, sendRaw]);
 
   return { info, resume, connectAndCreate, connectAndJoin, dispatch, undo, reset };
 }

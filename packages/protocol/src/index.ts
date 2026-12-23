@@ -143,6 +143,12 @@ export type ServerMessage =
   | { type: 'SESSION_RESUMED'; sessionId: string; playerId: PlayerId; state: ClientGameState; canUndo: boolean; opponentName: string | null; opponentConnected: boolean }
   /** Sent to the remaining player when the other reconnects. */
   | { type: 'OPPONENT_RECONNECTED' }
+  /**
+   * Sent to a connection whose seat was reclaimed by a newer one, just before it
+   * is closed. A client must not reconnect after this, or two tabs holding the
+   * same token would take the seat from each other forever.
+   */
+  | { type: 'SEAT_TAKEN' }
   /** Sent to player 0 when player 1 connects, confirming the game can start. */
   | { type: 'GAME_STARTED'; state: ClientGameState; opponentName: string; canUndo: boolean }
   /** Sent to each player individually after every valid action. */
