@@ -1,6 +1,9 @@
+import type { ReactNode } from 'react';
 import type { Card as CardType, CardAbility, GemColor, TokenColor } from '@splendor-duel/game-engine';
 import { TOKEN_COLORS, effectiveCardColor } from '@splendor-duel/game-engine';
 import { Gem } from '../Gem/Gem';
+import { CardActions } from './CardActions';
+import type { CardAction } from './CardActions';
 import styles from './Card.module.css';
 
 export interface CardProps {
@@ -37,14 +40,35 @@ const ABILITY_LABEL: Record<CardAbility, string | null> = {
  * bottom.
  */
 export function Card({ card, canBuy, canReserve, onBuy, onReserve }: CardProps) {
+  const actions: CardAction[] = [];
+  if (canBuy && onBuy) actions.push({ label: 'Buy', primary: true, onSelect: onBuy });
+  if (canReserve && onReserve) actions.push({ label: 'Reserve', onSelect: onReserve });
+
+  return (
+    <CardFace card={card} affordable={canBuy}>
+      <CardActions
+        title={`Level ${card.level} card`}
+        actions={actions}
+        preview={<CardFace card={card} />}
+      />
+    </CardFace>
+  );
+}
+
+interface CardFaceProps {
+  card: CardType;
+  affordable?: boolean;
+  children?: ReactNode;
+}
+
+function CardFace({ card, affordable, children }: CardFaceProps) {
   const color: GemColor | null = effectiveCardColor(card);
   const abilityLabel = card.ability ? ABILITY_LABEL[card.ability] : null;
-  const hasActions = (canBuy && onBuy) || (canReserve && onReserve);
 
   const cls = [
     styles.card,
     styles[color ?? 'wild'],
-    canBuy && styles.affordable,
+    affordable && styles.affordable,
   ].filter(Boolean).join(' ');
 
   const costEntries = TOKEN_COLORS
@@ -79,12 +103,7 @@ export function Card({ card, canBuy, canReserve, onBuy, onReserve }: CardProps) 
         ))}
       </div>
 
-      {hasActions && (
-        <div className={styles.actions}>
-          {canBuy && onBuy && <button className="primary" onClick={onBuy}>Buy</button>}
-          {canReserve && onReserve && <button onClick={onReserve}>Reserve</button>}
-        </div>
-      )}
+      {children}
     </div>
   );
 }
@@ -100,15 +119,29 @@ export interface CardBackProps {
 
 export function CardBack({ level, remaining, canReserve, onReserve }: CardBackProps) {
   return (
+    <CardBackFace level={level} remaining={remaining}>
+      {canReserve && onReserve && (
+        <CardActions
+          title={`Level ${level} deck`}
+          actions={[{ label: 'Reserve top', onSelect: onReserve }]}
+          preview={<CardBackFace level={level} remaining={remaining} />}
+        />
+      )}
+    </CardBackFace>
+  );
+}
+
+function CardBackFace({ level, remaining, children }: {
+  level: 1 | 2 | 3;
+  remaining: number;
+  children?: ReactNode;
+}) {
+  return (
     <div className={`${styles.card} ${styles.back}`} data-level={level}>
       <span className={styles.backLabel}>Level</span>
       <span className={styles.backLevel}>{level}</span>
       <span className={styles.backCount}>{remaining} left</span>
-      {canReserve && onReserve && (
-        <div className={styles.actions}>
-          <button onClick={onReserve}>Reserve top</button>
-        </div>
-      )}
+      {children}
     </div>
   );
 }

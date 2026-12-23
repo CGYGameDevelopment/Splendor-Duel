@@ -188,3 +188,37 @@
   gap: 6px;
   flex-wrap: wrap;
 }
+
+/* ─── Phone ──────────────────────────────────────────────────────────────── */
+
+@media (max-width: 700px), (max-height: 500px) {
+  .player {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .stat { padding: 3px 2px; }
+  .statValue { font-size: 16px; }
+
+  /* Count beside the token rather than under it saves a line per player. */
+  .cell {
+    flex-direction: row;
+    gap: 4px;
+  }
+
+  .reserved { --card-w: 64px; }
+
+  .section {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+}
+
+/* Seven token-and-count pairs do not fit side by side on the smallest phones. */
+@media (max-width: 379px) {
+  .cell {
+    flex-direction: column;
+    gap: 2px;
+  }
+}

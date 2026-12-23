@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { GameSession } from '../../connection/useGameSession';
 import styles from './Lobby.module.css';
 
-const DEFAULT_SERVER = 'ws://localhost:3001';
+// The game server runs beside the web server, so a phone that opened this page by
+// the computer's LAN address finds the game at that same address.
+const DEFAULT_SERVER = `ws://${window.location.hostname}:3001`;
 
 export interface LobbyProps {
   session: GameSession;
@@ -47,6 +49,10 @@ export function Lobby({ session }: LobbyProps) {
           <label>Server URL</label>
           <input
             type="text"
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={server}
             onChange={e => setServer(e.target.value)}
           />
@@ -79,6 +85,8 @@ export function Lobby({ session }: LobbyProps) {
               <div className={styles.joinRow}>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
                   value={joinId}
                   onChange={e => setJoinId(e.target.value)}
                   placeholder="4-digit session ID"

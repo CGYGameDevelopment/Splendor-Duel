@@ -13,7 +13,7 @@
   --gutter: 14px;
   --page-pad: 18px;
 
-  min-height: 100vh;
+  min-height: 100dvh;
   max-width: 1500px;
   margin: 0 auto;
   padding: 12px var(--page-pad) 20px;
@@ -159,8 +159,77 @@
   .table { align-items: stretch; }
 }
 
-@media (max-width: 700px) {
-  .gameRoot { --page-pad: 10px; }
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .table { grid-row: 2; }
+/*
+ * Phone, either way up. The two side columns dissolve so their panels can be
+ * placed individually: pyramid and board come first because every move starts
+ * there, and the controls stay pinned to the bottom edge while the rest scrolls.
+ */
+@media (max-width: 700px), (max-height: 500px) {
+  .gameRoot {
+    --page-pad: 8px;
+    --gutter: 8px;
+    gap: 6px;
+    padding: calc(6px + env(safe-area-inset-top)) var(--page-pad) 0;
+  }
+
+  .topBar {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding-bottom: 6px;
+  }
+  .topBar h1 { display: none; }
+  .turnBanner { padding: 4px 11px; font-size: 11px; }
+
+  .players, .table { display: contents; }
+
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'stage' 'board' 'viewer' 'opponent' 'royals' 'controls';
+  }
+  .stage { grid-area: stage; }
+  .boardPanel { grid-area: board; --cell: 41px; --cell-gap: 3px; padding: 6px; gap: 4px; }
+  .viewer { grid-area: viewer; }
+  .opponent { grid-area: opponent; }
+  .royals { grid-area: royals; }
+
+  .controls {
+    grid-area: controls;
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    margin: 0 calc(-1 * var(--page-pad));
+  }
+
+  /* Keep scrolled-to panels clear of the pinned controls. */
+  .opponent, .boardPanel { scroll-margin: 8px 0 130px; }
+}
+
+/* On its side there is room for the board next to the pyramid. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .gameRoot {
+    padding-left: max(var(--page-pad), env(safe-area-inset-left));
+    padding-right: max(var(--page-pad), env(safe-area-inset-right));
+  }
+
+  .layout {
+    --pyramid-avail: calc(100vw - 2 * max(var(--page-pad), env(safe-area-inset-left), env(safe-area-inset-right)) - 250px);
+    --pyramid-chrome: 124px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'stage board'
+      'players players'
+      'royals royals'
+      'controls controls';
+  }
+
+  .players {
+    grid-area: players;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+  .viewer { grid-area: auto; order: -1; }
+  .opponent { grid-area: auto; }
+
+  .boardPanel { --cell: 38px; }
 }

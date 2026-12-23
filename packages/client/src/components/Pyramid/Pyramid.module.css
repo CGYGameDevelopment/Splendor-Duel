@@ -10,11 +10,12 @@
 
 .pyramid {
   --gap: 8px;
+  --pad: 14px;
   --card-w: clamp(
-    46px,
+    40px,
     min(
-      calc((var(--pyramid-avail, 100vw) - 30px - 5 * var(--gap)) / 6),
-      calc((100vh - 150px) / 3 * 5 / 7)
+      calc((var(--pyramid-avail, 100vw) - 2 * var(--pad) - 2px - 6 * var(--gap)) / 6),
+      calc((100dvh - var(--pyramid-chrome, 150px)) / 3 * 5 / 7)
     ),
     132px
   );
@@ -23,7 +24,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--gap);
-  padding: 14px;
+  padding: var(--pad);
 }
 
 .row {
@@ -33,3 +34,10 @@
 
 /* The deck sits a little apart from the face-up cards it feeds. */
 .row > :first-child { margin-right: var(--gap); }
+
+@media (max-width: 700px), (max-height: 500px) {
+  .pyramid {
+    --gap: 4px;
+    --pad: 6px;
+  }
+}

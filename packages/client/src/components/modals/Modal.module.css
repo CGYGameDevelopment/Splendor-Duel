@@ -20,9 +20,9 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  min-width: 360px;
+  min-width: min(360px, 100%);
   max-width: 660px;
-  max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
   padding: 22px 26px;
   background:
@@ -94,3 +94,20 @@
 }
 
 .tokenButton:active { transform: translateY(0); }
+
+/* On a phone the dialog becomes a sheet at the bottom edge, under the thumb. */
+@media (max-width: 700px) {
+  .backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dialog {
+    width: 100%;
+    max-width: none;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+
+  .tokenButton { flex: 1 1 40%; }
+}

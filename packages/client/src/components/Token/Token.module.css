@@ -107,6 +107,16 @@
   pointer-events: none;
 }
 
+/* Widens the tap area into the space around the token without resizing it. */
+@media (hover: none), (pointer: coarse) {
+  .clickable::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .clickable { transition: none; }
   .clickable:hover, .clickable:focus-visible, .clickable:active { transform: none; }
