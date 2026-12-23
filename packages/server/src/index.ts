@@ -115,7 +115,7 @@ wss.on('connection', (ws: WebSocket) => {
 
   ws.on('close', () => {
     if (sessionId !== null && playerId !== null) {
-      handleDisconnect(sessionId, playerId);
+      handleDisconnect(sessionId, playerId, ws);
     }
   });
 

@@ -47,6 +47,23 @@ To play in the browser instead (server + Vite dev server on port 5173, opens two
 start_gui_client.bat
 ```
 
+### On your phone
+
+With the phone on the same Wi-Fi as the computer:
+
+```bash
+npm run build --workspace=packages/game-engine
+npm run build --workspace=packages/protocol
+npm run dev --workspace=packages/server        # port 3001
+npm run dev:lan --workspace=packages/client    # port 5173, reachable from your network
+```
+
+Open the `Network:` address Vite prints (e.g. `http://192.168.1.20:5173`) on the phone.
+The lobby fills in the matching server address. If the page does not load, allow ports
+5173 and 3001 through the computer's firewall.
+
+`dev:lan` exposes the dev server to everyone on the network, so use it only on one you trust.
+
 ---
 
 ## AI Training

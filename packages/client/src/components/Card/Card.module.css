@@ -180,6 +180,47 @@
   font-size: 11px;
 }
 
+/* ─── Touch actions ──────────────────────────────────────────────────────── */
+
+.tapTarget { display: none; }
+
+@media (hover: none), (pointer: coarse) {
+  /* Removed rather than left transparent: an invisible overlay would take the
+     first tap as a purchase. */
+  .actions { display: none; }
+
+  .tapTarget {
+    display: block;
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: inherit;
+    box-shadow: none;
+  }
+
+  /* Hover sticks after a tap on touch screens. */
+  .card:hover { transform: none; }
+  .tapTarget:hover:not(:disabled) { background: none; box-shadow: none; }
+  .tapTarget:active:not(:disabled) { transform: none; background: rgba(255, 255, 255, 0.14); }
+  .tapTarget:focus-visible { outline-offset: -3px; }
+}
+
+.sheet {
+  --card-w: 140px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.sheetActions {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* ─── Deck back ──────────────────────────────────────────────────────────── */
 
 .back {

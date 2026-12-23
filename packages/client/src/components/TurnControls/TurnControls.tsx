@@ -18,6 +18,8 @@ export interface TurnControlsProps {
   state: ClientGameState;
   legal: LegalMovesIndex;
   isMyTurn: boolean;
+  /** True while our own connection is being restored. */
+  reconnecting: boolean;
   canUndo: boolean;
   /** Indices currently picked by the user as a TAKE_TOKENS line. */
   selectionLength: number;
@@ -37,6 +39,7 @@ export function TurnControls({
   state,
   legal,
   isMyTurn,
+  reconnecting,
   canUndo,
   selectionLength,
   canConfirmTake,
@@ -54,7 +57,9 @@ export function TurnControls({
         <div className={styles.phaseLine}>
           <strong>{PHASE_LABEL[state.phase] ?? state.phase}</strong>
         </div>
-        <div className={styles.hint}>Waiting for opponent...</div>
+        <div className={styles.hint}>
+          {reconnecting ? 'Connection lost. Getting you back into the game...' : 'Waiting for opponent...'}
+        </div>
       </div>
     );
   }
@@ -76,7 +81,7 @@ export function TurnControls({
         <div className={styles.row}>
           <span className={styles.hint}>
             {selectionLength === 0
-              ? 'Pick 1–3 gems in a line on the board, or hover a card to buy or reserve it.'
+              ? 'Pick 1–3 gems in a line on the board, or choose a card to buy or reserve.'
               : `Selected ${selectionLength} gem${selectionLength === 1 ? '' : 's'}.`}
           </span>
           {selectionLength > 0 && (
@@ -105,7 +110,7 @@ export function TurnControls({
                 {privilegeModeOn ? 'Picking gem...' : 'Use privilege'}
               </button>
               <span className={styles.hint}>
-                {privilegeModeOn ? 'Click a gem on the board to claim it.' : null}
+                {privilegeModeOn ? 'Choose a gem on the board to claim it.' : null}
               </span>
             </>
           ) : (
@@ -128,17 +133,17 @@ export function TurnControls({
 
       {state.phase === 'resolve_ability' && state.pendingAbility === 'Token' && (
         <div className={styles.hint}>
-          Click a matching gem on the board to take it.
+          Choose a matching gem on the board to take it.
         </div>
       )}
 
       {state.phase === 'resolve_ability' && state.pendingAbility === 'Take' && (
         <div className={styles.hint}>
-          Click a token from your opponent's pool to take it.
+          Choose a token from your opponent's pool to take it.
         </div>
       )}
 
-      <div className={styles.row}>
+      <div className={`${styles.row} ${styles.undo}`}>
         <button disabled={!canUndo} onClick={onUndo} title="Rewind to the start of your turn">
           ↶ Undo turn
         </button>

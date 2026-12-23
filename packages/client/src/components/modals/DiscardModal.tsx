@@ -19,7 +19,7 @@ export function DiscardModal({ state, legal, playerId, onDiscard }: DiscardModal
 
   return (
     <Modal title={`Discard ${excess > 0 ? excess : 0} token${excess === 1 ? '' : 's'}`}>
-      <p>You can only hold {MAX_TOKENS} tokens. Click a token to discard it.</p>
+      <p>You can only hold {MAX_TOKENS} tokens. Choose a token to discard it.</p>
       <div className={modalStyles.optionRow}>
         {TOKEN_COLORS.map(c => {
           const n = player.tokens[c] ?? 0;

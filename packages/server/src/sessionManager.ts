@@ -174,6 +174,12 @@ export function joinSession(
   session.reconnectTokens[1] = reconnectToken;
   session.status = 'playing';
 
+  // The seat is held for an absent host; someone is at the table again.
+  if (session.abandonTimer !== null) {
+    clearTimeout(session.abandonTimer);
+    session.abandonTimer = null;
+  }
+
   // Tell player 1 their identity and the starting state (their own reserved cards visible)
   send(ws, {
     type: 'SESSION_JOINED',
@@ -193,6 +199,8 @@ export function joinSession(
       opponentName: playerName,
       canUndo: canUndoFor(session, 0),
     });
+  } else {
+    send(ws, { type: 'OPPONENT_DISCONNECTED', graceMs: RECONNECT_GRACE_MS });
   }
 
   return 1;
@@ -331,6 +339,7 @@ export function reconnectSession(
   // — refusing would strand a player whose previous socket is half-open.
   const existing = session.connections[seat];
   if (existing && existing !== ws && existing.readyState === WebSocket.OPEN) {
+    send(existing, { type: 'SEAT_TAKEN' });
     existing.close();
   }
   session.connections[seat] = ws;
@@ -365,9 +374,13 @@ export function reconnectSession(
  * reload or a brief network drop does not end the game. Only when nobody has
  * come back within the grace period is it discarded.
  */
-export function handleDisconnect(sessionId: string, playerId: PlayerId): void {
+export function handleDisconnect(sessionId: string, playerId: PlayerId, ws: WebSocket): void {
   const session = sessions.get(sessionId);
   if (!session) return;
+
+  // A replaced socket closes after its successor is seated; the seat is not its
+  // to vacate any more.
+  if (session.connections[playerId] !== ws) return;
 
   session.connections[playerId] = null;
 
@@ -377,21 +390,13 @@ export function handleDisconnect(sessionId: string, playerId: PlayerId): void {
     send(oppWs, { type: 'OPPONENT_DISCONNECTED', graceMs: RECONNECT_GRACE_MS });
   }
 
-  // A waiting session whose host left has nothing to come back to: no opponent
-  // has joined, so there is no game worth holding.
-  const hostLeft = session.status === 'waiting' && !session.connections[0];
-  if (hostLeft) {
-    if (session.cleanupTimer !== null) clearTimeout(session.cleanupTimer);
-    if (session.abandonTimer !== null) clearTimeout(session.abandonTimer);
-    sessions.delete(sessionId);
-    return;
-  }
-
   // A finished session is already on its own short TTL.
   if (session.status === 'finished') return;
 
   // Hold the seat. The timer is only armed when nobody is connected: while one
-  // player is still at the table the game is plainly still live.
+  // player is still at the table the game is plainly still live. This covers a
+  // game nobody has joined yet: a host on a phone drops the connection just by
+  // switching apps to send the session id.
   const bothGone = !session.connections[0] && !session.connections[1];
   if (bothGone && session.abandonTimer === null) {
     session.abandonTimer = setTimeout(() => {

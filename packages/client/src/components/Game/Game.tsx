@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Action, GemColor, TokenColor } from '@splendor-duel/game-engine';
 import { TOKEN_COLORS } from '@splendor-duel/game-engine';
 import type { GameSession } from '../../connection/useGameSession';
@@ -24,7 +24,9 @@ export function Game({ session }: GameProps) {
   const state = info.state;
 
   const myPlayerId = info.playerId;
-  const isMyTurn = state !== null && myPlayerId !== null && state.currentPlayer === myPlayerId;
+  // Moves cannot be sent while the connection is down, so none are offered.
+  const reconnecting = info.status === 'reconnecting';
+  const isMyTurn = !reconnecting && state !== null && myPlayerId !== null && state.currentPlayer === myPlayerId;
 
   // Single legal-move computation per state — every component below reads this.
   const legal = useMemo(
@@ -70,6 +72,19 @@ export function Game({ session }: GameProps) {
       return () => clearTimeout(t);
     }
   }, [state, isMyTurn, legal, dispatch]);
+
+  // On a phone the table is taller than the screen, so bring whatever has to be
+  // tapped next into view. 'nearest' does nothing when it is already visible.
+  const opponentRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const pendingAbility = isMyTurn && state?.phase === 'resolve_ability' ? state.pendingAbility : null;
+  useEffect(() => {
+    const target =
+      pendingAbility === 'Take' ? opponentRef.current
+      : pendingAbility === 'Token' || privilegeModeOn ? boardRef.current
+      : null;
+    target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [pendingAbility, privilegeModeOn]);
 
   const cellInteraction = useMemo(() => {
     if (!state || !isMyTurn) return { clickable: new Set<number>(), dimmed: new Set<number>(), onClick: undefined };
@@ -192,7 +207,7 @@ export function Game({ session }: GameProps) {
           <h1>Splendor Duel</h1>
           {!showGameOver && (
             <span className={`${styles.turnBanner} ${isMyTurn ? styles.turnMine : styles.turnTheirs}`}>
-              {isMyTurn ? 'Your move' : `${oppName}'s move`}
+              {reconnecting ? 'Reconnecting…' : isMyTurn ? 'Your move' : `${oppName}'s move`}
             </span>
           )}
         </div>
@@ -206,27 +221,31 @@ export function Game({ session }: GameProps) {
       ) : (
         <div className={styles.layout}>
           <div className={styles.players}>
-            <PlayerArea
-              state={state}
-              legal={legal}
-              playerIndex={opponentId}
-              isViewer={false}
-              isActive={state.currentPlayer === opponentId}
-              name={oppName}
-              isMyTurn={isMyTurn}
-              onBuyReserved={() => { /* opponent's reserved are hidden */ }}
-              onTakeOpponentToken={onTakeOpponentToken}
-            />
-            <PlayerArea
-              state={state}
-              legal={legal}
-              playerIndex={myPlayerId}
-              isViewer={true}
-              isActive={state.currentPlayer === myPlayerId}
-              name={myName}
-              isMyTurn={isMyTurn}
-              onBuyReserved={onBuyCard}
-            />
+            <div ref={opponentRef} className={styles.opponent}>
+              <PlayerArea
+                state={state}
+                legal={legal}
+                playerIndex={opponentId}
+                isViewer={false}
+                isActive={state.currentPlayer === opponentId}
+                name={oppName}
+                isMyTurn={isMyTurn}
+                onBuyReserved={() => { /* opponent's reserved are hidden */ }}
+                onTakeOpponentToken={onTakeOpponentToken}
+              />
+            </div>
+            <div className={styles.viewer}>
+              <PlayerArea
+                state={state}
+                legal={legal}
+                playerIndex={myPlayerId}
+                isViewer={true}
+                isActive={state.currentPlayer === myPlayerId}
+                name={myName}
+                isMyTurn={isMyTurn}
+                onBuyReserved={onBuyCard}
+              />
+            </div>
           </div>
 
           <div className={styles.stage}>
@@ -241,7 +260,7 @@ export function Game({ session }: GameProps) {
           </div>
 
           <div className={styles.table}>
-            <div className={`surface ${styles.boardPanel}`}>
+            <div ref={boardRef} className={`surface ${styles.boardPanel}`}>
               <Board
                 board={state.board}
                 selected={new Set(tokenSelection.selected)}
@@ -254,22 +273,27 @@ export function Game({ session }: GameProps) {
                 <span>Privileges on table <strong>{state.privileges}</strong></span>
               </div>
             </div>
-            <TurnControls
-              state={state}
-              legal={legal}
-              isMyTurn={isMyTurn}
-              canUndo={info.canUndo}
-              selectionLength={tokenSelection.selected.length}
-              canConfirmTake={tokenSelection.canConfirm}
-              errorMessage={info.errorMessage}
-              onConfirmTake={onConfirmTake}
-              onCancelTake={tokenSelection.clear}
-              onUndo={undo}
-              onDispatch={dispatch}
-              privilegeModeOn={privilegeModeOn}
-              togglePrivilegeMode={() => setPrivilegeModeOn(v => !v)}
-            />
-            <RoyalCards state={state} />
+            <div className={styles.controls}>
+              <TurnControls
+                state={state}
+                legal={legal}
+                isMyTurn={isMyTurn}
+                reconnecting={reconnecting}
+                canUndo={info.canUndo}
+                selectionLength={tokenSelection.selected.length}
+                canConfirmTake={tokenSelection.canConfirm}
+                errorMessage={info.errorMessage}
+                onConfirmTake={onConfirmTake}
+                onCancelTake={tokenSelection.clear}
+                onUndo={undo}
+                onDispatch={dispatch}
+                privilegeModeOn={privilegeModeOn}
+                togglePrivilegeMode={() => setPrivilegeModeOn(v => !v)}
+              />
+            </div>
+            <div className={styles.royals}>
+              <RoyalCards state={state} />
+            </div>
           </div>
         </div>
       )}

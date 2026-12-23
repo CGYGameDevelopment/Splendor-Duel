@@ -127,7 +127,19 @@ async def _run(
 
         my_player_id: int | None = None
 
-        async for raw in ws:
+        # Set while the opponent is away: when to stop waiting for them.
+        leave_at: float | None = None
+        loop = asyncio.get_running_loop()
+
+        while True:
+            timeout = None if leave_at is None else max(0.0, leave_at - loop.time())
+            try:
+                raw = await asyncio.wait_for(ws.recv(), timeout)
+            except TimeoutError:
+                typer.echo("Opponent did not return.")
+                break
+            except websockets.ConnectionClosedOK:
+                break
             msg = json.loads(raw)
             msg_type = msg.get("type")
 
@@ -157,8 +169,12 @@ async def _run(
                     await _take_turn(ws, model, state, client, device, greedy, tactics)
 
             elif msg_type == "OPPONENT_DISCONNECTED":
-                typer.echo("Opponent disconnected.")
-                break
+                typer.echo("Opponent disconnected. Waiting for them to return...")
+                leave_at = loop.time() + msg["graceMs"] / 1000
+
+            elif msg_type == "OPPONENT_RECONNECTED":
+                typer.echo("Opponent reconnected.")
+                leave_at = None
 
             elif msg_type == "ERROR":
                 typer.echo(f"[Server] {msg.get('message')}", err=True)

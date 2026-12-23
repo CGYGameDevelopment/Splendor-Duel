@@ -25,7 +25,7 @@ export default function App() {
   const inGame =
     status === 'in_game' ||
     status === 'game_over' ||
-    (status === 'opponent_disconnected' && session.info.state !== null);
+    ((status === 'opponent_disconnected' || status === 'reconnecting') && session.info.state !== null);
 
   if (DemoApp && wantsDemo()) {
     return (

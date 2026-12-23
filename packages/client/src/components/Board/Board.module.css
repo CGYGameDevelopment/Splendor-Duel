@@ -17,7 +17,7 @@
 .board {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  gap: var(--cell-gap, 6px);
   padding: 10px;
   border-radius: var(--radius);
   background: #1f2c3a;
@@ -26,8 +26,8 @@
 
 .cell {
   position: relative;
-  width: 50px;
-  height: 50px;
+  width: var(--cell, 50px);
+  height: var(--cell, 50px);
   display: flex;
   align-items: center;
   justify-content: center;
