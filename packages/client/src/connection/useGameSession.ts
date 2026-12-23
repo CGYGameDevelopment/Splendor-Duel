@@ -135,7 +135,8 @@ export function useGameSession(): GameSession {
               : msg.opponentName === null ? 'waiting_for_opponent' : 'in_game',
             sessionId: msg.sessionId,
             playerId: msg.playerId,
-            state: msg.state,
+            // A held state would put the table up before there is a game.
+            state: msg.opponentName === null ? null : msg.state,
             canUndo: msg.canUndo,
             opponentName: msg.opponentName,
             errorMessage: msg.opponentConnected || msg.opponentName === null ? null : 'Opponent is disconnected.',

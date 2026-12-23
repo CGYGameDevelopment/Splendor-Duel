@@ -260,16 +260,54 @@ describe('the grace period', () => {
     expect(listSessions().some(s => s.sessionId === sessionId)).toBe(false);
   });
 
-  it('drops a waiting session whose host left, since there is no game to resume', () => {
+  it('lets a host return to a game nobody has joined yet', () => {
+    // Arrange
+    const host = new FakeSocket();
+    const sessionId = createSession('Host', asSocket(host))!;
+    const token = host.last('SESSION_CREATED')!.reconnectToken;
+    handleDisconnect(sessionId, 0, asSocket(host));
+
+    // Act
+    const replacement = new FakeSocket();
+    reconnectSession(sessionId, token, asSocket(replacement));
+
+    // Assert — still waiting for an opponent, and still open to one.
+    expect(replacement.last('SESSION_RESUMED')?.opponentName).toBeNull();
+    expect(joinSession(sessionId, 'Guest', asSocket(new FakeSocket()))).toBe(1);
+    expect(replacement.last('GAME_STARTED')?.opponentName).toBe('Guest');
+  });
+
+  it('discards an unjoined game whose host does not return', () => {
     // Arrange
     const host = new FakeSocket();
     const sessionId = createSession('Host', asSocket(host))!;
 
     // Act
     handleDisconnect(sessionId, 0, asSocket(host));
+    jest.advanceTimersByTime(120_000);
 
     // Assert
     expect(listSessions().some(s => s.sessionId === sessionId)).toBe(false);
+  });
+
+  it('starts the game when a guest joins while the host is away', () => {
+    // Arrange
+    const host = new FakeSocket();
+    const guest = new FakeSocket();
+    const sessionId = createSession('Host', asSocket(host))!;
+    const token = host.last('SESSION_CREATED')!.reconnectToken;
+    handleDisconnect(sessionId, 0, asSocket(host));
+
+    // Act — the host is away for longer than the original hold.
+    joinSession(sessionId, 'Guest', asSocket(guest));
+    jest.advanceTimersByTime(120_000);
+    const replacement = new FakeSocket();
+    reconnectSession(sessionId, token, asSocket(replacement));
+
+    // Assert
+    expect(guest.last('OPPONENT_DISCONNECTED')).toBeDefined();
+    expect(replacement.last('SESSION_RESUMED')?.opponentName).toBe('Guest');
+    expect(guest.last('OPPONENT_RECONNECTED')).toBeDefined();
   });
 });
 
