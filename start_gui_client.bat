@@ -1,9 +1,9 @@
 @echo off
 TITLE Splendor Duel GUI Launcher
 
-:: 1. Build the engine first (sync)
+:: 1. Build the engine and protocol first (sync)
 echo Building game engine...
-call npm run build --workspace=packages/game-engine
+call npm run build --workspace=packages/game-engine --workspace=packages/protocol
 
 :: 2. Kill anything already on port 3001, then start the server
 echo Clearing port 3001...

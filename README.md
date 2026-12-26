@@ -27,7 +27,7 @@ npm run test        # runs all tests
 
 ## Play Locally (2 players)
 
-Builds the engine, starts the server, and opens two CLI client windows:
+Builds the engine and protocol, starts the server, and opens two CLI client windows:
 
 ```bash
 start_cli_client.bat
@@ -36,7 +36,7 @@ start_cli_client.bat
 Or manually:
 
 ```bash
-npm run build --workspace=packages/game-engine
+npm run build --workspace=packages/game-engine --workspace=packages/protocol
 npm run dev --workspace=packages/server        # port 3001
 npm run dev --workspace=packages/cli-client    # repeat for player 2
 ```
@@ -52,8 +52,7 @@ start_gui_client.bat
 With the phone on the same Wi-Fi as the computer:
 
 ```bash
-npm run build --workspace=packages/game-engine
-npm run build --workspace=packages/protocol
+npm run build --workspace=packages/game-engine --workspace=packages/protocol
 npm run dev --workspace=packages/server        # port 3001
 npm run dev:lan --workspace=packages/client    # port 5173, reachable from your network
 ```

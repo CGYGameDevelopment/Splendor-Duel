@@ -45,7 +45,7 @@ function emptyIndex(): LegalMovesIndex {
   };
 }
 
-export const EMPTY_LEGAL_INDEX: LegalMovesIndex = emptyIndex();
+const EMPTY_LEGAL_INDEX: LegalMovesIndex = emptyIndex();
 
 /**
  * Build a single index of all legal moves for the current state, keyed for

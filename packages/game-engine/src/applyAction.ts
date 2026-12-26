@@ -20,7 +20,6 @@
 
 import type { Action, GameState } from './types';
 import { reducer } from './reducer';
-import { legalMoves } from './legalMoves';
 import { validateAction } from './validateAction';
 import { canAfford, MAX_RESERVED, totalTokens, MAX_TOKENS, unlockedColors } from './helpers';
 
@@ -178,10 +177,4 @@ export function applyAction(state: GameState, action: unknown): ActionResult {
   }
 
   return { ok: true, state: next };
-}
-
-/** True when the action is one `legalMoves` currently offers. */
-export function isLegalMove(state: GameState, action: Action): boolean {
-  const key = JSON.stringify(action);
-  return legalMoves(state).some(move => JSON.stringify(move) === key);
 }
