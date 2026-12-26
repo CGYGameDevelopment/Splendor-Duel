@@ -163,10 +163,10 @@ echo ==============================================
 echo.
 set /p ITERS="  Number of iterations        [default: 500]:  "
 if "%ITERS%"=="" set ITERS=500
-set /p TPI="  Transitions per iteration   [default: 16384]: "
-if "%TPI%"=="" set TPI=16384
-set /p LR="  Learning rate               [default: 3e-4]: "
-if "%LR%"=="" set LR=3e-4
+set /p GAMES="  Games played in parallel    [default: 1024]: "
+if "%GAMES%"=="" set GAMES=1024
+set /p LR="  Learning rate               [default: 5e-4]: "
+if "%LR%"=="" set LR=5e-4
 goto START_TRAINING_CUSTOM
 
 :VIEW_LOG
@@ -186,7 +186,7 @@ echo   Goodbye.
 exit /b 0
 
 :: ============================================================
-:: Start game-sim then launch training
+:: Launch training
 :: ============================================================
 
 :START_TRAINING_FRESH
@@ -206,8 +206,6 @@ set TRAINING_TYPE=CUSTOM
 goto DO_TRAINING
 
 :DO_TRAINING
-call :LAUNCH_SIM
-
 if "%TRAINING_TYPE%"=="FRESH"     goto RUN_FRESH
 if "%TRAINING_TYPE%"=="RESUME_BEST" goto RUN_RESUME_BEST
 if "%TRAINING_TYPE%"=="RESUME"    goto RUN_RESUME
@@ -245,12 +243,12 @@ call :LOG_EXIT
 goto END
 
 :RUN_CUSTOM
-echo   Starting fresh training: %ITERS% iters, %TPI% transitions/iter, lr=%LR%...
+echo   Starting fresh training: %ITERS% iters, %GAMES% games, lr=%LR%...
 echo.
 call :CHECK_TRAIN_CMD
 if %ERRORLEVEL% neq 0 goto ERROR_NOTFOUND
-call :LOG_START "custom training: %ITERS% iters, %TPI% transitions, lr=%LR%"
-train --iterations %ITERS% --transitions-per-iter %TPI% --lr %LR% --checkpoint-dir %CHECKPOINT_DIR%
+call :LOG_START "custom training: %ITERS% iters, %GAMES% games, lr=%LR%"
+train --iterations %ITERS% --games %GAMES% --lr %LR% --checkpoint-dir %CHECKPOINT_DIR%
 call :LOG_EXIT
 goto END
 
@@ -309,27 +307,6 @@ echo   Error log: %ERROR_LOG%
 echo.
 pause
 goto MENU
-
-:: ============================================================
-:: Subroutine: launch game-sim in a new window if not running
-:: ============================================================
-:LAUNCH_SIM
-cls
-echo ==============================================
-echo   Starting Game Sim (port 3002)
-echo ==============================================
-echo.
-netstat -ano | findstr ":3002 " | findstr "LISTENING" >nul 2>&1
-if %errorlevel%==0 (
-    echo   Game sim already running on port 3002. Skipping.
-) else (
-    echo   Launching game-sim in a new window...
-    start "Splendor Duel Game Sim" cmd /k "cd /d packages\ai-game-sim && npm run dev"
-    echo   Waiting 5 seconds for sim to boot...
-    timeout /t 5 /nobreak >nul
-)
-echo.
-exit /b 0
 
 :END
 echo.

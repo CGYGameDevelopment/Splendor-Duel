@@ -66,39 +66,59 @@ The lobby fills in the matching server address. If the page does not load, allow
 
 ---
 
-## AI Training
+## Play Against the AI
 
-Requires the game sim server running alongside the Python trainer.
+A trained model ships in `packages/ai-trainer/models/`. Install the Python package once:
 
-**1. Start the AI game sim server:**
-```bash
-npm run dev --workspace=packages/ai-game-sim   # HTTP server for Python env
-```
-
-**2. Install the Python package (once):**
 ```bash
 cd packages/ai-trainer
 pip install -e .
 ```
 
-**3. Run training:**
+Then start the server, start the bot, and join its session from the CLI or browser client:
+
 ```bash
-train
+npm run dev --workspace=packages/server        # port 3001
+play-vs-ai                                     # prints a session ID
+npm run dev --workspace=packages/cli-client
 ```
 
-Or use the interactive launcher (starts the game sim, then offers fresh/resume training):
+Or use `play_vs_ai.bat`, which does all of that. `play-vs-ai --rounds N` sets how far the bot
+looks ahead: higher is stronger and slower, `0` plays on instinct alone.
+
+---
+
+## AI Training
+
+Training needs only the Python package; the game runs inside the trainer process.
+
 ```bash
-start_the_ai_trainer.bat
+train --iterations 1000                                  # fresh run
+train --resume checkpoints/latest.pt --iterations 500    # continue one
+play-vs-ai checkpoints/best.pt                           # play the result
 ```
 
-**4. Play against the trained bot:**
-```bash
-.venv\Scripts\play-vs-ai.exe checkpoints\best.pt
-```
+Or use the interactive launcher, `start_the_ai_trainer.bat`. Add `--bf16` on a GPU, or on a CPU
+with AVX512-BF16 or AMX: it is faster there and slower elsewhere.
 
-Or use the convenience launcher (starts all servers + CLI in separate windows):
+How the AI works:
+
+| Module | Role |
+|---|---|
+| `engine.py` | Compiled (Numba) port of the game rules, about a thousand times faster than the TypeScript engine |
+| `observation.py` | What the network sees: only what a player could see at the table |
+| `model.py` | Policy + value network |
+| `self_play.py`, `ppo.py`, `train.py` | Reinforcement learning by self-play (PPO) with a league of past snapshots |
+| `search.py` | Look-ahead search the bot runs on top of the network |
+
+The TypeScript engine remains the authority on the rules. After changing it, regenerate the
+recordings the port is tested against, and update `engine.py` if they no longer replay:
+
 ```bash
-play_vs_ai.bat
+npm run build -w packages/game-engine -w packages/protocol
+node packages/ai-trainer/scripts/generate_action_fixture.js
+node packages/ai-trainer/scripts/generate_engine_fixture.js
+npm run test:python
 ```
 
 ---
@@ -111,6 +131,6 @@ play_vs_ai.bat
 | `packages/protocol` | Shared client/server WebSocket message and sanitized-state types |
 | `packages/server` | Express + WebSocket multiplayer server |
 | `packages/cli-client` | Terminal client for local play |
-| `packages/ai-game-sim` | HTTP server wrapping game-engine for Python AI training |
-| `packages/ai-trainer` | Python PPO reinforcement learning pipeline |
+| `packages/ai-game-sim` | HTTP server wrapping game-engine (no longer used by the AI trainer) |
+| `packages/ai-trainer` | Python reinforcement learning pipeline, trained model and bot |
 | `packages/client` | React + Vite frontend (not actively developed) |

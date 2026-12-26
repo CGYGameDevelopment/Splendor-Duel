@@ -59,7 +59,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install numpy requests pytest ruff black
+          pip install numpy numba websockets typer pytest ruff black
 
       - name: Lint
         run: ruff check .
@@ -71,7 +71,7 @@ jobs:
         run: pytest
 
   action-space-drift:
-    name: Action space matches the engine
+    name: Trainer rules match the engine
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,10 +88,10 @@ jobs:
       - name: Install dependencies
         run: |
           npm ci
-          pip install numpy pytest
+          pip install numpy numba pytest
 
       - name: Build the engine
-        run: npm run build -w packages/game-engine
+        run: npm run build -w packages/game-engine -w packages/protocol
 
       # packages/ai-trainer/src/ai_trainer/action_space.py reimplements part of
       # the engine's rules (the 145 valid token lines, card id ranges, action
@@ -113,6 +113,13 @@ jobs:
             exit 1
           fi
 
-      - name: Check the action space still maps every engine action
+      # packages/ai-trainer/src/ai_trainer/engine.py is a compiled port of the
+      # rules, because the TypeScript engine is too slow to train against. Record
+      # games from the current engine -- more than are committed -- and replay them
+      # through the port: any difference in state or legal moves fails the build.
+      - name: Record games from the engine
+        run: node packages/ai-trainer/scripts/generate_engine_fixture.js 60
+
+      - name: Check the trainer's action space and compiled engine still match
         working-directory: packages/ai-trainer
         run: pytest
