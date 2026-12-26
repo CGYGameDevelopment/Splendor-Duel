@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Action, GemColor, TokenColor } from '@splendor-duel/game-engine';
+import type { Action, BoardCell, GemColor, TokenColor } from '@splendor-duel/game-engine';
 import { TOKEN_COLORS } from '@splendor-duel/game-engine';
 import type { GameSession } from '../../connection/useGameSession';
 import { Board } from '../Board/Board';
@@ -17,6 +17,11 @@ import styles from './Game.module.css';
 
 export interface GameProps {
   session: GameSession;
+}
+
+/** Occupied cells that cannot be clicked, dimmed so the clickable ones stand out. */
+function tokensOutside(board: readonly BoardCell[], clickable: ReadonlySet<number>): Set<number> {
+  return new Set(board.flatMap((token, i) => (token && !clickable.has(i) ? [i] : [])));
 }
 
 export function Game({ session }: GameProps) {
@@ -90,26 +95,18 @@ export function Game({ session }: GameProps) {
     if (!state || !isMyTurn) return { clickable: new Set<number>(), dimmed: new Set<number>(), onClick: undefined };
 
     if (state.phase === 'mandatory') {
-      const dimmed = new Set<number>();
-      for (let i = 0; i < state.board.length; i++) {
-        if (state.board[i] && !tokenSelection.highlightable.has(i)) dimmed.add(i);
-      }
       return {
         clickable: tokenSelection.highlightable,
-        dimmed,
+        dimmed: tokensOutside(state.board, tokenSelection.highlightable),
         onClick: tokenSelection.onCellClick,
       };
     }
 
     if (state.phase === 'optional_privilege' && privilegeModeOn) {
       const click = new Set<number>(legal.privilegeByCell.keys());
-      const dimmed = new Set<number>();
-      for (let i = 0; i < state.board.length; i++) {
-        if (state.board[i] && !click.has(i)) dimmed.add(i);
-      }
       return {
         clickable: click,
-        dimmed,
+        dimmed: tokensOutside(state.board, click),
         onClick: (i: number) => {
           const move = legal.privilegeByCell.get(i);
           if (move) {
@@ -122,13 +119,9 @@ export function Game({ session }: GameProps) {
 
     if (state.phase === 'resolve_ability' && state.pendingAbility === 'Token') {
       const click = new Set<number>(legal.takeBoardByCell.keys());
-      const dimmed = new Set<number>();
-      for (let i = 0; i < state.board.length; i++) {
-        if (state.board[i] && !click.has(i)) dimmed.add(i);
-      }
       return {
         clickable: click,
-        dimmed,
+        dimmed: tokensOutside(state.board, click),
         onClick: (i: number) => {
           const move = legal.takeBoardByCell.get(i);
           if (move) dispatch(move);

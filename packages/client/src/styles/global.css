@@ -7,36 +7,18 @@
 @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-  /* ─── Gem ramps ───────────────────────────────────────────────────────────
-   * Each gem carries a light / base / deep stop so anything tinted by a gem
-   * colour (cost pips, bonus rows, card edges) shades consistently.
+  /* ─── Gem colours ─────────────────────────────────────────────────────────
+   * Shared by anything tinted by a gem colour (cost pips, bonus rows, card
+   * edges). Black has a light stop because its base is too dark for a border.
    */
   --gem-white: #e8e3d4;
-  --gem-white-light: #ffffff;
-  --gem-white-deep: #9c9684;
-
   --gem-blue: #2f6ad0;
-  --gem-blue-light: #8fc0ff;
-  --gem-blue-deep: #11306e;
-
   --gem-green: #2f9e5c;
-  --gem-green-light: #86e6a8;
-  --gem-green-deep: #0e4a29;
-
   --gem-red: #c93a3a;
-  --gem-red-light: #ff9b94;
-  --gem-red-deep: #661317;
-
   --gem-black: #3a3742;
   --gem-black-light: #8a8692;
-  --gem-black-deep: #0c0b10;
-
   --gem-pearl: #f3bfd6;
-  --gem-pearl-deep: #9b917f;
-
   --gem-gold: #d9a434;
-  --gem-gold-light: #fbe9a8;
-  --gem-gold-deep: #7d5a12;
 
   /* ─── Surfaces ────────────────────────────────────────────────────────────
    * The old palette ran every surface through the same brown, so panels, cards
@@ -45,7 +27,6 @@
    */
   --table-deep: #0f1a16;
   --table: #16302a;
-  --table-light: #1d453a;
 
   --panel: #1a1f26;
   --panel-raised: #232a33;
@@ -62,7 +43,6 @@
   --accent: #e0a544;
   --accent-strong: #f8cf7a;
   --accent-deep: #8a5f18;
-  --danger: #e05a46;
   --success: #5fc27e;
 
   /* ─── Elevation ───────────────────────────────────────────────────────────
@@ -72,7 +52,6 @@
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.45);
   --shadow-3: 0 6px 16px -4px rgba(0, 0, 0, 0.55);
-  --shadow-4: 0 14px 34px -8px rgba(0, 0, 0, 0.65);
   --shadow-lift: 0 22px 48px -12px rgba(0, 0, 0, 0.72);
 
   --radius-sm: 5px;
@@ -171,12 +150,6 @@ button.primary {
 button.primary:hover:not(:disabled) {
   background: linear-gradient(180deg, #ffdf9a 0%, var(--accent-strong) 60%, var(--accent) 100%);
   border-color: #ffe6ad;
-}
-
-button.danger {
-  background: linear-gradient(180deg, #ef7765 0%, var(--danger) 100%);
-  color: #2b0a05;
-  border-color: #f29281;
 }
 
 input[type="text"], input[type="number"] {
