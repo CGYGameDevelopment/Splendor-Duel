@@ -149,9 +149,9 @@ def main(
     checkpoint: Path = typer.Argument(DEFAULT_MODEL, help="Path to a .pt checkpoint file"),
     server: str = typer.Option("ws://localhost:3001", help="WebSocket server URL"),
     name: str = typer.Option("AI", help="Display name shown to the human player"),
-    worlds: int = typer.Option(32, min=1, help="Guesses at the hidden cards searched per move"),
+    worlds: int = typer.Option(16, min=1, help="Guesses at the hidden cards searched per move"),
     rounds: int = typer.Option(
-        64, min=0, help="Look-ahead steps per guess; higher is stronger and slower, 0 is no search"
+        128, min=0, help="Look-ahead steps per guess; higher is stronger and slower, 0 is no search"
     ),
 ) -> None:
     """Run the AI bot. It creates a session and waits for a human to join."""

@@ -42,7 +42,7 @@ MAX_DEPTH = 64
 class SearchConfig:
     worlds: int = 16
     rounds: int = 32  # simulations per world
-    c_puct: float = 1.5
+    c_puct: float = 0.75
     # An untried move is assumed this much worse than its parent.
     fpu_reduction: float = 0.2
     bf16: bool = False
