@@ -83,7 +83,8 @@ npm run dev --workspace=packages/cli-client
 ```
 
 Or use `play_vs_ai.bat`, which does all of that. `play-vs-ai --rounds N` sets how far the bot
-looks ahead: higher is stronger and slower, `0` plays on instinct alone.
+looks ahead: higher is stronger and slower, `0` plays on instinct alone. The default, 512, takes
+about a second per decision on a 4-core machine; try 128 if that is too slow.
 
 The bot saves finished games to `packages/ai-trainer/games/` (no names; not committed; turn it off
 with `--no-save-games`). `human-games` reports how well the network reads them.

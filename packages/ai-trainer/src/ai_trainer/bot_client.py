@@ -166,7 +166,7 @@ def main(
     name: str = typer.Option("AI", help="Display name shown to the human player"),
     worlds: int = typer.Option(16, min=1, help="Guesses at the hidden cards searched per move"),
     rounds: int = typer.Option(
-        128, min=0, help="Look-ahead steps per guess; higher is stronger and slower, 0 is no search"
+        512, min=0, help="Look-ahead steps per guess; higher is stronger and slower, 0 is no search"
     ),
     save_games: bool = typer.Option(True, help="Keep finished games to test the network on"),
 ) -> None:
