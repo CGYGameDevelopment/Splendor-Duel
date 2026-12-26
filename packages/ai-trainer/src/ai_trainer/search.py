@@ -63,7 +63,8 @@ class SearchConfig:
     temperature: float = 1.0
     # Share of the root probabilities replaced by Dirichlet noise; for self-play.
     root_noise: float = 0.0
-    # Start from what is still true of the previous search.
+    # Start from what is still true of the previous search.  Off: it saves work on
+    # the main action but has not been found to win more games.
     reuse: bool = False
     # Stop once no remaining simulation could change the most visited move.
     settle: bool = True

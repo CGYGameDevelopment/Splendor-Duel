@@ -116,7 +116,7 @@ Other machines can help by making games: `scripts/make_games.py` writes them to 
 
 ```bash
 benchmark checkpoints/search/best.pt:16x32               # with search: 16 worlds x 32 rounds
-benchmark checkpoints/search/best.pt:16x32 --against models/splendor-duel.pt:16x32
+benchmark checkpoints/search/best.pt:16x32 --against models/splendor-duel.pt:16x128
 ```
 
 Or use the interactive launcher for `train`, `start_the_ai_trainer.bat`. Add `--bf16` to any of them on a GPU, or on a CPU
