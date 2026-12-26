@@ -9,7 +9,7 @@ import pytest
 
 from ai_trainer import engine as E
 from ai_trainer.action_space import ACTION_SPACE_SIZE, action_to_index
-from ai_trainer.client_state import OpponentMemory, from_client_state, to_action
+from ai_trainer.client_state import ReserveMemory, from_client_state, to_action
 from ai_trainer.observation import N_CARD_SLOTS, OBS_DIM, encode
 
 
@@ -47,6 +47,21 @@ def test_a_client_state_is_observed_exactly_like_the_engine_state(pairs):
         np.testing.assert_array_equal(actual_ids, expected_ids)
 
 
+def test_marks_the_players_own_cards_the_opponent_saw_them_take(recorded_games):
+    client = next(
+        step["client"]
+        for game in recorded_games
+        for step in game["steps"]
+        if "client" in step
+        and len(step["client"]["players"][step["client"]["currentPlayer"]]["reservedCards"]) > 1
+    )
+    me = client["currentPlayer"]
+    cards = [c["id"] for c in client["players"][me]["reservedCards"]]
+    s = from_client_state(client, shown_reserved=cards[1:2])
+    at = E.player_offset(me) + E.P_FACE_UP
+    assert s[at : at + len(cards)].tolist() == [i == 1 for i in range(len(cards))]
+
+
 def test_actions_are_the_ones_the_server_considers_legal(pairs):
     mask = np.zeros(ACTION_SPACE_SIZE, dtype=np.bool_)
     for _, s, legal in pairs:
@@ -57,7 +72,7 @@ def test_actions_are_the_ones_the_server_considers_legal(pairs):
 
 
 def view(pyramid, bought=(), held=0, current=1) -> dict:
-    """The parts of a ClientGameState that OpponentMemory reads; the opponent is player 1."""
+    """The parts of a ClientGameState that ReserveMemory reads; the opponent is player 1."""
     cards = [{"id": i} for i in pyramid]
     return {
         "pyramid": {"level1": cards, "level2": [], "level3": []},
@@ -69,9 +84,9 @@ def view(pyramid, bought=(), held=0, current=1) -> dict:
     }
 
 
-class TestOpponentMemory:
+class TestReserveMemory:
     def after(self, *states) -> list[int]:
-        memory = OpponentMemory(opponent=1)
+        memory = ReserveMemory(player=1)
         for state in states:
             memory.update(state)
         return memory.known

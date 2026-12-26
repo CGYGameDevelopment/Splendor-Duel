@@ -7,7 +7,8 @@ has reserved.  Those fields are left as zeros here; the observation never reads
 them and search.redeal fills them with guesses.
 
 A player at the table does see which card leaves the pyramid when the opponent
-reserves it.  `OpponentMemory` recovers that from successive states.
+reserves it, and the opponent sees which card the player takes.  `ReserveMemory`
+recovers both from successive states.
 """
 
 from __future__ import annotations
@@ -41,15 +42,15 @@ def _pyramid_ids(state: dict) -> set[int]:
     return {card["id"] for key in _LEVELS for card in state["pyramid"][key]}
 
 
-class OpponentMemory:
+class ReserveMemory:
     """
-    The cards `opponent` holds that were reserved in plain sight.
+    The cards `player` holds that were reserved in plain sight.
 
     Must be shown every state the server sends, in order.
     """
 
-    def __init__(self, opponent: int) -> None:
-        self.opponent = opponent
+    def __init__(self, player: int) -> None:
+        self.player = player
         self.known: list[int] = []
         self._last: dict | None = None
         self._turn_start: tuple[dict, list[int]] | None = None
@@ -59,7 +60,7 @@ class OpponentMemory:
             # An undo: the server went back to how the turn began.
             self.known = list(self._turn_start[1])
         elif self._last is not None:
-            before, now = (s["players"][self.opponent] for s in (self._last, state))
+            before, now = (s["players"][self.player] for s in (self._last, state))
             if now["reservedCardCount"] > before["reservedCardCount"]:
                 self.known += _pyramid_ids(self._last) - _pyramid_ids(state)
             bought = {card["id"] for card in now["purchasedCards"]}
@@ -69,12 +70,15 @@ class OpponentMemory:
         self._last = state
 
 
-def from_client_state(state: dict, known_reserved: Sequence[int] = ()) -> np.ndarray:
+def from_client_state(
+    state: dict, known_reserved: Sequence[int] = (), shown_reserved: Sequence[int] = ()
+) -> np.ndarray:
     """
     Engine state for a ClientGameState; hidden fields are zero.
 
     `known_reserved` are the opponent's reserved cards the player to move saw
-    them take (OpponentMemory.known).
+    them take, and `shown_reserved` that player's own cards the opponent saw go
+    (ReserveMemory.known of each).
     """
     s = np.zeros(E.N_STATE, dtype=np.int32)
     s[E.S_BOARD : E.S_BOARD + 25] = [
@@ -116,6 +120,7 @@ def from_client_state(state: dict, known_reserved: Sequence[int] = ()) -> np.nda
             s[o + E.P_ROYALS + card["id"] - 1] = 1
         for i, card in enumerate(player["reservedCards"]):
             s[o + E.P_RESERVED + i] = card["id"]
+            s[o + E.P_FACE_UP + i] = card["id"] in shown_reserved
         s[o + E.P_N_RESERVED] = player["reservedCardCount"]
         if index != state["currentPlayer"]:
             assert len(known_reserved) <= player["reservedCardCount"]

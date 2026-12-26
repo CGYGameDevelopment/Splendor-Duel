@@ -6,8 +6,9 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from ai_trainer import engine as E
+from ai_trainer.action_space import OFFSET_END_OPTIONAL, OFFSET_RESERVE_DECK
 from ai_trainer.model import PolicyValueNet
-from ai_trainer.search import SearchConfig, SearchPlayer, redeal
+from ai_trainer.search import SearchConfig, SearchPlayer, public_key, redeal
 from games import positions
 
 
@@ -57,8 +58,67 @@ class TestRedeal:
                 deck = s[start : E.S_DECK + E.DECK_OFFSET[lv + 1]]
                 assert (E.CARD_LEVEL[deck] == lv + 1).all()
 
+    def test_deals_the_opponent_the_card_it_is_believed_to_hold(self):
+        states, _ = positions(1)
+        s = states[0]
+        E.new_game(s, 5)
+        E.apply_action(s, OFFSET_RESERVE_DECK)
+        viewer, slot = s[E.S_CURRENT], E.player_offset(1 - s[E.S_CURRENT]) + E.P_RESERVED
+        suspect = int(s[E.S_DECK + 10])  # a level-1 card still in the deck
+        belief = np.zeros(E.N_CARDS, dtype=np.float32)
+        belief[suspect - 1] = 20.0
+        for _ in range(20):
+            redeal(s, viewer, belief)
+            assert s[slot] == suspect
+
+
+class TestPublicKey:
+    def test_ignores_what_the_player_cannot_see(self):
+        states, _ = positions(200, moves=60)
+        for s in states:
+            other = s.copy()
+            redeal(other, s[E.S_CURRENT])
+            assert public_key(s, s[E.S_CURRENT]) == public_key(other, s[E.S_CURRENT])
+
+    def test_tells_different_positions_apart(self):
+        states, _ = positions(500, moves=60)
+        assert len({public_key(s, s[E.S_CURRENT]) for s in states}) == 500
+
 
 class TestSearchPlayer:
+    def test_reuse_carries_the_search_of_an_optional_step_into_the_next(self, untrained):
+        # Arrange: a player who may replenish, and declines.
+        states, masks = positions(200)
+        optional = states[:, E.S_PHASE] == E.REPLENISH
+        states, masks = states[optional][:8], masks[optional][:8]
+        config = SearchConfig(worlds=4, rounds=32, reuse=True)
+        player = SearchPlayer(untrained, config, seed=0)
+        # Act
+        player.search(states, masks)
+        E.step_batch(states, masks, np.full(len(states), OFFSET_END_OPTIONAL))
+        actions, visits, _ = player.search(states, masks)
+        # Assert: more simulations than one search makes, all of them on legal moves.
+        assert (visits.sum(axis=1) > 4 * 32).all()
+        for a, v, mask in zip(actions, visits, masks):
+            assert mask[a[v > 0]].all()
+
+    def test_reuse_finds_nothing_in_an_unrelated_game(self, untrained):
+        player = SearchPlayer(untrained, SearchConfig(worlds=2, rounds=8, reuse=True), seed=0)
+        player.search(*positions(4, seed=0))
+        _, visits, _ = player.search(*positions(4, seed=50))
+        assert (visits.sum(axis=1) == 16).all()
+
+    def test_settling_early_does_not_change_the_move(self, untrained):
+        states, masks = positions(64)
+        moves = [
+            SearchPlayer(untrained, SearchConfig(worlds=4, rounds=32, settle=settle), seed=1).act(
+                states[i : i + 1], masks[i : i + 1]
+            )
+            for settle in (True, False)
+            for i in range(16)
+        ]
+        assert moves[:16] == moves[16:]
+
     def test_plays_legal_moves(self, untrained):
         states, masks = positions(64)
         actions = SearchPlayer(untrained, SearchConfig(worlds=2, rounds=8), seed=0).act(

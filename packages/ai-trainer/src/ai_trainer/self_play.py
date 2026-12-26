@@ -72,19 +72,31 @@ class OpponentPool:
         return len(self._snapshots)
 
 
+def _encode(
+    model: PolicyValueNet, states: np.ndarray
+) -> tuple[torch.device, torch.Tensor, torch.Tensor]:
+    obs = np.empty((len(states), OBS_DIM), dtype=np.float32)
+    card_ids = np.empty((len(states), N_CARD_SLOTS), dtype=np.int64)
+    encode_batch(states, obs, card_ids)
+    device = next(model.parameters()).device
+    return device, torch.from_numpy(obs).to(device), torch.from_numpy(card_ids).to(device)
+
+
+@torch.inference_mode()
+def believed_cards(model: PolicyValueNet, states: np.ndarray) -> np.ndarray:
+    """Log-odds, up to a constant, that each card id 1..67 is in the opponent's hand."""
+    _, obs, card_ids = _encode(model, states)
+    return model.forward_all(obs, card_ids)[-1].cpu().numpy()
+
+
 @torch.inference_mode()
 def evaluate_states(
     model: PolicyValueNet, states: np.ndarray, masks: np.ndarray, bf16: bool = False
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Masked logits (illegal = -inf) and values for a batch of engine states."""
-    obs = np.empty((len(states), OBS_DIM), dtype=np.float32)
-    card_ids = np.empty((len(states), N_CARD_SLOTS), dtype=np.int64)
-    encode_batch(states, obs, card_ids)
-    device = next(model.parameters()).device
+    device, obs, card_ids = _encode(model, states)
     with torch.autocast(device.type, torch.bfloat16, enabled=bf16):
-        logits, values = model(
-            torch.from_numpy(obs).to(device), torch.from_numpy(card_ids).to(device)
-        )
+        logits, values = model(obs, card_ids)
     legal = torch.from_numpy(masks).to(device)
     return logits.masked_fill(~legal, float("-inf")), values
 

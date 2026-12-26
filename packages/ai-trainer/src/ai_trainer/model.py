@@ -28,6 +28,17 @@ computed from that thing instead of from one independent output row each:
 
 The remaining 29 actions (deck reserves, wild colour, phase control, discards,
 stealing, royal choice, pass) use a dense head.
+
+Auxiliary heads
+---------------
+Trained by expert.py only, and not needed to play:
+
+  outcome  who wins by which condition, and both final prestige and crown
+           totals.  A game's result is one bit; how it was reached says more
+           about the position, and learning it shapes the shared trunk.
+  belief   which unseen card the opponent is holding.  What someone collects
+           hints at what they reserved, so search.py deals the hidden cards by
+           this instead of uniformly.  Zero until trained, which is uniform.
 """
 
 from __future__ import annotations
@@ -50,6 +61,7 @@ from .action_space import (
     OFFSET_USE_PRIVILEGE,
     VALID_LINES,
 )
+from .engine import N_CARDS
 from .observation import CARD_FEATURES, N_BUYABLE_SLOTS, N_CARD_SLOTS, O_BOARD, OBS_DIM
 
 _N_LINES = len(VALID_LINES)
@@ -70,6 +82,9 @@ _MISC_WIDTHS = (
     ACTION_SPACE_SIZE - OFFSET_PASS_MANDATORY,  # 1  pass
 )
 _N_MISC = sum(_MISC_WIDTHS)
+
+N_WIN_CLASSES = 6  # {the player to move, the opponent} x three victory conditions
+N_FINALS = 4  # final prestige / 20 and crowns / 10, for the player to move then the opponent
 
 assert OFFSET_TAKE_TOKENS == 0 and OFFSET_PURCHASE_CARD == _N_LINES, "action layout moved"
 assert _N_LINES + 2 * _N_CARD_IDS + 25 + 25 + _N_MISC == ACTION_SPACE_SIZE
@@ -129,6 +144,13 @@ class PolicyValueNet(nn.Module):
         self.misc = nn.Linear(width, _N_MISC)
         self.value = nn.Sequential(nn.Linear(width, 128), nn.ReLU(), nn.Linear(128, 1))
 
+        self.outcome = nn.Sequential(
+            nn.Linear(width, 128), nn.ReLU(), nn.Linear(128, N_WIN_CLASSES + N_FINALS)
+        )
+        self.belief = nn.Linear(width, N_CARDS)
+        nn.init.zeros_(self.belief.weight)
+        nn.init.zeros_(self.belief.bias)
+
         inc = _line_incidence()
         self.register_buffer("line_incidence", inc, persistent=False)
         length = nn.functional.one_hot(inc.sum(1).long() - 1, 3).float()
@@ -160,6 +182,13 @@ class PolicyValueNet(nn.Module):
             + length @ self.line_length.T
         )
 
+    def _trunk(self, obs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Card embeddings (b, N_CARD_SLOTS, _CARD_DIM) and the trunk's output (b, width)."""
+        cards = self.card_encoder(obs[:, :O_BOARD].reshape(-1, N_CARD_SLOTS, CARD_FEATURES))
+        pooled = [f for g in _CARD_GROUPS for f in (cards[:, g].amax(1), cards[:, g].mean(1))]
+        h = self.stem(torch.cat([*pooled, obs[:, O_BOARD:]], dim=-1))
+        return cards, torch.relu(self.out_norm(self.blocks(h)))
+
     def forward(
         self, obs: torch.Tensor, card_ids: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -171,12 +200,24 @@ class PolicyValueNet(nn.Module):
             logits (b, ACTION_SPACE_SIZE), unmasked, and value (b,): the expected
             result for the player to move, +1 a certain win and -1 a certain loss
         """
-        b = len(obs)
-        cards = self.card_encoder(obs[:, :O_BOARD].reshape(b, N_CARD_SLOTS, CARD_FEATURES))
-        pooled = [f for g in _CARD_GROUPS for f in (cards[:, g].amax(1), cards[:, g].mean(1))]
-        h = self.stem(torch.cat([*pooled, obs[:, O_BOARD:]], dim=-1))
-        h = torch.relu(self.out_norm(self.blocks(h)))
+        cards, h = self._trunk(obs)
+        return self._heads(obs, card_ids, cards, h)
 
+    def forward_all(
+        self, obs: torch.Tensor, card_ids: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """
+        `forward` plus the auxiliary heads: (logits, value, win class logits
+        (b, N_WIN_CLASSES), final totals (b, N_FINALS), belief logits (b, N_CARDS)).
+        """
+        cards, h = self._trunk(obs)
+        win, finals = self.outcome(h).float().split((N_WIN_CLASSES, N_FINALS), dim=-1)
+        return *self._heads(obs, card_ids, cards, h), win, finals, self.belief(h).float()
+
+    def _heads(
+        self, obs: torch.Tensor, card_ids: torch.Tensor, cards: torch.Tensor, h: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        b = len(obs)
         cells = obs[:, O_BOARD : O_BOARD + 200].reshape(b, 25, 8)[..., :_N_COLORS]
         position = self.cell_position(h).float().reshape(b, 3, 25)
         lines = self._line_logits(cells, h) + position[:, 0] @ self.line_incidence.T

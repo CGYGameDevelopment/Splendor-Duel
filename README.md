@@ -85,6 +85,9 @@ npm run dev --workspace=packages/cli-client
 Or use `play_vs_ai.bat`, which does all of that. `play-vs-ai --rounds N` sets how far the bot
 looks ahead: higher is stronger and slower, `0` plays on instinct alone.
 
+The bot saves finished games to `packages/ai-trainer/games/` (no names; not committed; turn it off
+with `--no-save-games`). `human-games` reports how well the network reads them.
+
 ---
 
 ## AI Training
@@ -97,7 +100,23 @@ train --resume checkpoints/latest.pt --iterations 500    # continue one
 play-vs-ai checkpoints/best.pt                           # play the result
 ```
 
-Or use the interactive launcher, `start_the_ai_trainer.bat`. Add `--bf16` on a GPU, or on a CPU
+`train` learns without looking ahead, which is the quick way to a decent network. `train-search`
+takes over from there and teaches the network what its own look-ahead search finds. It starts from
+the shipped model, runs on the CPU's cores, and needs hours:
+
+```bash
+train-search --generations 20
+train-search --resume checkpoints/search/latest.pt --generations 20
+```
+
+`benchmark` measures a player against the fixed models in `models/rivals/`, or any other:
+
+```bash
+benchmark checkpoints/search/best.pt:16x32               # with search: 16 worlds x 32 rounds
+benchmark checkpoints/search/best.pt:16x32 --against models/splendor-duel.pt:16x32
+```
+
+Or use the interactive launcher for `train`, `start_the_ai_trainer.bat`. Add `--bf16` to any of them on a GPU, or on a CPU
 with AVX512-BF16 or AMX: it is faster there and slower elsewhere.
 
 How the AI works:
@@ -109,6 +128,9 @@ How the AI works:
 | `model.py` | Policy + value network |
 | `self_play.py`, `ppo.py`, `train.py` | Reinforcement learning by self-play (PPO) with a league of past snapshots |
 | `search.py` | Look-ahead search the bot runs on top of the network |
+| `expert_play.py`, `expert.py` | Training on the results of that search (`train-search`) |
+| `benchmark.py` | Matches against fixed rivals, with search on, over all cores |
+| `game_log.py` | Games people played against the bot, for testing |
 
 The TypeScript engine remains the authority on the rules. After changing it, regenerate the
 recordings the port is tested against, and update `engine.py` if they no longer replay:

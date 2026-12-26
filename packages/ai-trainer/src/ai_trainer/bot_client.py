@@ -13,6 +13,8 @@ Moves come from the trained network, checked by a look-ahead search (search.py).
 The bot sees only what the server sends any player.  It remembers which cards
 the opponent took from the pyramid, and guesses at decks and cards drawn blind.  --rounds sets how
 hard it thinks; 0 plays on the network's instinct alone.
+
+Finished games are saved to test the network on; see game_log.py.
 """
 
 from __future__ import annotations
@@ -29,9 +31,11 @@ import websockets
 
 from . import engine as E
 from .action_space import ACTION_SPACE_SIZE, OFFSET_PURCHASE_CARD
+from .benchmark import DEFAULT_MODEL
 from .checkpoint import IncompatibleCheckpoint, load_checkpoint
-from .client_state import OpponentMemory, from_client_state, to_action
+from .client_state import ReserveMemory, from_client_state, to_action
 from .evaluate import Player, PolicyPlayer
+from .game_log import save_game
 from .observation import purchase_wins
 from .search import SearchConfig, SearchPlayer
 
@@ -41,16 +45,17 @@ app = typer.Typer(add_completion=False)
 # game waiting for the bot forever.
 MIN_SECONDS_PER_MOVE = 0.1
 
-DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "splendor-duel.pt"
 
-
-def choose_action(player: Player, state: dict, known: Sequence[int] = ()) -> dict | None:
+def choose_action(
+    player: Player, state: dict, known: Sequence[int] = (), shown: Sequence[int] = ()
+) -> dict | None:
     """
     The bot's move in a ClientGameState, as a server Action; None if it has none.
 
-    `known` are the opponent's reserved cards that were taken in plain sight.
+    `known` are the opponent's reserved cards that were taken in plain sight,
+    `shown` the bot's own.
     """
-    s = from_client_state(state, known)
+    s = from_client_state(state, known, shown)
     mask = np.zeros(ACTION_SPACE_SIZE, dtype=np.bool_)
     legal = E.legal_mask(s, mask)
     if legal == 0:
@@ -67,10 +72,13 @@ def choose_action(player: Player, state: dict, known: Sequence[int] = ()) -> dic
     return to_action(s, int(player.act(s[None], mask[None])[0]))
 
 
-async def _take_turn(ws, player: Player, state: dict, known: Sequence[int]) -> None:
+async def _take_turn(
+    ws, player: Player, state: dict, known: Sequence[int], shown: Sequence[int]
+) -> None:
     # The search is CPU-bound; a thread keeps the socket's keep-alive responsive.
     action, _ = await asyncio.gather(
-        asyncio.to_thread(choose_action, player, state, known), asyncio.sleep(MIN_SECONDS_PER_MOVE)
+        asyncio.to_thread(choose_action, player, state, known, shown),
+        asyncio.sleep(MIN_SECONDS_PER_MOVE),
     )
     if action is None:
         typer.echo("[AI] No legal action -- skipping.", err=True)
@@ -78,13 +86,23 @@ async def _take_turn(ws, player: Player, state: dict, known: Sequence[int]) -> N
     await ws.send(json.dumps({"type": "DISPATCH_ACTION", "action": action}))
 
 
-async def _run(player: Player, mode: str, server_url: str, bot_name: str) -> None:
+async def _run(player: Player, mode: str, server_url: str, bot_name: str, save_games: bool) -> None:
     typer.echo(f"Connecting to {server_url} ...")
     async with websockets.connect(server_url) as ws:
         await ws.send(json.dumps({"type": "CREATE_SESSION", "playerName": bot_name}))
 
         my_player_id: int | None = None
-        memory = OpponentMemory(opponent=1)  # the bot hosts, so it is always player 0
+        # The bot hosts, so it is always player 0.
+        shown, known = ReserveMemory(0), ReserveMemory(1)
+        history: list[dict] = []
+
+        async def receive(state: dict) -> None:
+            """Take in a state of the game, and move if it is the bot's turn."""
+            history.append(state)
+            shown.update(state)
+            known.update(state)
+            if state["phase"] != "game_over" and state["currentPlayer"] == my_player_id:
+                await _take_turn(ws, player, state, tuple(known.known), tuple(shown.known))
 
         # Set while the opponent is away: when to stop waiting for them.
         leave_at: float | None = None
@@ -109,25 +127,22 @@ async def _run(player: Player, mode: str, server_url: str, bot_name: str) -> Non
                 typer.echo("Waiting for opponent...")
 
             elif msg_type == "GAME_STARTED":
-                state: dict = msg["state"]
-                memory.update(state)
                 typer.echo(f"Game started! Opponent: {msg.get('opponentName', 'Human')}")
                 typer.echo(f"AI is Player {my_player_id}. Mode: {mode}\n")
-                if state.get("currentPlayer") == my_player_id:
-                    await _take_turn(ws, player, state, tuple(memory.known))
+                await receive(msg["state"])
 
             elif msg_type == "STATE_UPDATE":
                 state = msg["state"]
-                memory.update(state)
+                await receive(state)
                 if state.get("phase") == "game_over":
                     winner = state.get("winner")
                     if winner == my_player_id:
                         typer.echo("Game over -- AI wins!")
                     else:
                         typer.echo("Game over -- Human wins!")
+                    if save_games:
+                        typer.echo(f"Saved to {save_game(history, my_player_id)}")
                     break
-                if state.get("currentPlayer") == my_player_id:
-                    await _take_turn(ws, player, state, tuple(memory.known))
 
             elif msg_type == "OPPONENT_DISCONNECTED":
                 typer.echo("Opponent disconnected. Waiting for them to return...")
@@ -153,6 +168,7 @@ def main(
     rounds: int = typer.Option(
         128, min=0, help="Look-ahead steps per guess; higher is stronger and slower, 0 is no search"
     ),
+    save_games: bool = typer.Option(True, help="Keep finished games to test the network on"),
 ) -> None:
     """Run the AI bot. It creates a session and waits for a human to join."""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -174,7 +190,7 @@ def main(
     E.reset_batch(states, masks, np.zeros(1, dtype=np.int64))
     player.act(states, masks)
 
-    asyncio.run(_run(player, mode, server, name))
+    asyncio.run(_run(player, mode, server, name, save_games))
 
 
 if __name__ == "__main__":

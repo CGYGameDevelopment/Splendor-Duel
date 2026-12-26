@@ -63,6 +63,16 @@ class MatchResult:
     unfinished: int
     stderr: float  # of the win rate, from the spread between deals
 
+    @classmethod
+    def from_scores(cls, scores: np.ndarray) -> MatchResult:
+        """`scores` is (deals, 2): 1 for a win, 0.5 unfinished, 0 a loss, from each seat."""
+        return cls(
+            wins=int((scores == 1).sum()),
+            losses=int((scores == 0).sum()),
+            unfinished=int((scores == 0.5).sum()),
+            stderr=float(scores.mean(axis=1).std() / np.sqrt(len(scores))),
+        )
+
     @property
     def games(self) -> int:
         return self.wins + self.losses + self.unfinished
@@ -77,9 +87,17 @@ class MatchResult:
 
 def play_match(a: Player, b: Player, n_deals: int, seed: int = 0) -> MatchResult:
     """Play 2 x n_deals games, all at once; the result is from `a`'s point of view."""
+    return MatchResult.from_scores(play_deals(a, b, deal_seeds(n_deals, seed)))
+
+
+def deal_seeds(n_deals: int, seed: int) -> np.ndarray:
     assert n_deals > 0
-    deals = np.random.default_rng(seed).integers(0, 2**32, size=n_deals)
-    n = 2 * n_deals
+    return np.random.default_rng(seed).integers(0, 2**32, size=n_deals)
+
+
+def play_deals(a: Player, b: Player, deals: np.ndarray) -> np.ndarray:
+    """Play each deal from both seats; `a`'s scores as (deals, 2), see from_scores."""
+    n = 2 * len(deals)
     seat_a = np.arange(n) % 2
     states = np.zeros((n, E.N_STATE), dtype=np.int32)
     masks = np.zeros((n, ACTION_SPACE_SIZE), dtype=np.bool_)
@@ -99,11 +117,4 @@ def play_match(a: Player, b: Player, n_deals: int, seed: int = 0) -> MatchResult
                 states[games], masks[games] = sub_states, sub_masks
 
     winner = states[:, E.S_WINNER]
-    score = np.where(winner < 0, 0.5, winner == seat_a)
-    per_deal = score.reshape(-1, 2).mean(axis=1)
-    return MatchResult(
-        wins=int((score == 1).sum()),
-        losses=int((score == 0).sum()),
-        unfinished=int((winner < 0).sum()),
-        stderr=float(per_deal.std() / np.sqrt(n_deals)),
-    )
+    return np.where(winner < 0, 0.5, winner == seat_a).reshape(-1, 2)
