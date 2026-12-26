@@ -131,6 +131,5 @@ npm run test:python
 | `packages/protocol` | Shared client/server WebSocket message and sanitized-state types |
 | `packages/server` | Express + WebSocket multiplayer server |
 | `packages/cli-client` | Terminal client for local play |
-| `packages/ai-game-sim` | HTTP server wrapping game-engine (no longer used by the AI trainer) |
 | `packages/ai-trainer` | Python reinforcement learning pipeline, trained model and bot |
 | `packages/client` | React + Vite frontend (not actively developed) |

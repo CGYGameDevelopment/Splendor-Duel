@@ -30,8 +30,6 @@ from ai_trainer.action_space import (
     TOKEN_COLORS,
     VALID_LINES,
     action_to_index,
-    build_legal_index_map_and_mask,
-    index_to_action,
 )
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "legal_moves.json"
@@ -222,36 +220,9 @@ def test_every_index_is_within_the_action_space(samples: list[dict]):
 
 
 def test_no_two_legal_moves_collide_on_one_index(samples: list[dict]):
-    # build_legal_index_map_and_mask asserts on collision, so this would raise
-    # rather than fail an assertion — either way it must not happen.
     for sample in samples:
-        index_map, mask = build_legal_index_map_and_mask(sample["legalMoves"])
-        assert int(mask.sum()) == len(sample["legalMoves"]), (
-            f"phase {sample['phase']}: {len(sample['legalMoves'])} legal moves "
-            f"collapsed to {int(mask.sum())} mask entries"
-        )
-        assert len(index_map) == len(sample["legalMoves"])
-
-
-def test_indices_round_trip_back_to_the_original_action(samples: list[dict]):
-    # index_to_action cross-references the legal move list rather than
-    # reconstructing, so goldUsage and other payload fields must survive.
-    for sample in samples:
-        for action in sample["legalMoves"]:
-            index = action_to_index(action)
-            assert index is not None
-            assert index_to_action(index, sample["legalMoves"]) == action
-
-
-def test_mask_marks_only_legal_moves(samples: list[dict]):
-    for sample in samples:
-        _, mask = build_legal_index_map_and_mask(sample["legalMoves"])
-        legal_indices = {action_to_index(a) for a in sample["legalMoves"]}
-        assert set(np_nonzero(mask)) == legal_indices
-
-
-def np_nonzero(mask) -> list[int]:
-    return [int(i) for i in mask.nonzero()[0]]
+        indices = {action_to_index(action) for action in sample["legalMoves"]}
+        assert len(indices) == len(sample["legalMoves"]), f"collision in phase {sample['phase']}"
 
 
 def test_gold_funded_purchases_are_representable(samples: list[dict]):
@@ -267,9 +238,5 @@ def test_gold_funded_purchases_are_representable(samples: list[dict]):
     assert gold_funded, "fixture contains no gold-funded purchase to check"
 
     for action in gold_funded:
-        index = action_to_index(action)
-        assert index is not None
-        # PURCHASE_CARD is indexed by card id alone; the allocation is recovered
-        # by cross-referencing, which is what keeps the space from exploding.
-        same_card = [action]
-        assert index_to_action(index, same_card) == action
+        # Indexed by card id alone, which is what keeps the space from exploding.
+        assert action_to_index(action) == action_to_index({**action, "goldUsage": {}})

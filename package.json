@@ -5,8 +5,8 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w packages/game-engine -w packages/protocol && npm run build -w packages/server -w packages/ai-game-sim -w packages/client",
-    "typecheck": "tsc --noEmit -p packages/game-engine/tsconfig.json && tsc --noEmit -p packages/protocol/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/ai-game-sim/tsconfig.json && tsc --noEmit -p packages/cli-client/tsconfig.json && tsc --noEmit -p packages/client/tsconfig.json",
+    "build": "npm run build -w packages/game-engine -w packages/protocol && npm run build -w packages/server -w packages/client",
+    "typecheck": "tsc --noEmit -p packages/game-engine/tsconfig.json && tsc --noEmit -p packages/protocol/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/cli-client/tsconfig.json && tsc --noEmit -p packages/client/tsconfig.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "npm run test --workspaces --if-present",

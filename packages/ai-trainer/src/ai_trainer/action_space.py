@@ -22,12 +22,7 @@ Index ranges:
 
 from __future__ import annotations
 
-import logging
 from itertools import combinations as _combinations
-
-import numpy as np
-
-logger = logging.getLogger(__name__)
 
 ACTION_SPACE_SIZE = 358
 
@@ -160,45 +155,3 @@ def action_to_index(action: dict) -> int | None:
         return OFFSET_PASS_MANDATORY
 
     return None
-
-
-def index_to_action(idx: int, legal_moves: list[dict]) -> dict | None:
-    """
-    Return the legal action matching canonical index idx.
-    Cross-references the legal moves list rather than reconstructing,
-    so goldUsage and other fields are preserved exactly.
-    """
-    for action in legal_moves:
-        if action_to_index(action) == idx:
-            return action
-    return None
-
-
-def build_legal_index_map_and_mask(
-    legal_moves: list[dict],
-) -> tuple[dict[int, dict], np.ndarray]:
-    """Return (index_map, mask) in a single pass over legal_moves."""
-    index_map: dict[int, dict] = {}
-    mask = np.zeros(ACTION_SPACE_SIZE, dtype=bool)
-    for action in legal_moves:
-        idx = action_to_index(action)
-        if idx is None:
-            logger.warning("build_legal_index_map_and_mask: unmapped legal action %s", action)
-            continue
-        assert idx not in index_map, (
-            f"Duplicate canonical index {idx} produced by two different legal moves: "
-            f"{index_map[idx]} and {action}"
-        )
-        index_map[idx] = action
-        mask[idx] = True
-    return index_map, mask
-
-
-def build_legal_mask(legal_moves: list[dict]) -> np.ndarray:
-    """Return a bool array of shape (ACTION_SPACE_SIZE,) with True at each legal action's index."""
-    mask = np.zeros(ACTION_SPACE_SIZE, dtype=bool)
-    for action in legal_moves:
-        idx = action_to_index(action)
-        if idx is not None:
-            mask[idx] = True
-    return mask

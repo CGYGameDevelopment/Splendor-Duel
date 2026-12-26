@@ -4,13 +4,12 @@
  * The reducer validates *game rules* — is it this player's phase, can they
  * afford the card, is that line of tokens legal. It assumes the action itself
  * is well-formed. That assumption holds for actions produced by `legalMoves`,
- * but not for actions parsed from a WebSocket frame or an HTTP body, where the
- * payload is whatever the peer sent.
+ * but not for actions parsed from a WebSocket frame, where the payload is whatever the peer sent.
  *
  * Validating shape here keeps the two concerns separate: this module answers
  * "is this an Action at all?", the reducer answers "is this Action legal now?".
- * Every trust boundary (the multiplayer server, the AI sim's HTTP routes) must
- * call `validateAction` before `reducer`.
+ * Every trust boundary (today, the multiplayer server) must call
+ * `validateAction` before `reducer`.
  *
  * Why it matters concretely: an unknown token color such as `'notacolor'` used
  * to pass the reducer's `tokens[color] < 1` guard, because `undefined < 1` is

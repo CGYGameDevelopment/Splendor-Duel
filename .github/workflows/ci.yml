@@ -25,7 +25,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Build first: protocol, server, the clients and the sim all consume the
+      # Build first: protocol, server and the clients all consume the
       # engine's emitted .d.ts files, so a typecheck before the build would
       # resolve against a stale dist.
       - name: Build

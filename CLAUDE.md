@@ -10,7 +10,6 @@ See `README.md` for project overview, setup, and run instructions.
 | `packages/protocol` | Shared client/server WebSocket message and sanitized-state types |
 | `packages/server` | Express + WebSocket server for multiplayer sessions |
 | `packages/cli-client` | Terminal-based interactive client for local play |
-| `packages/ai-game-sim` | HTTP server wrapping game-engine (no longer used by the AI trainer) |
 | `packages/ai-trainer` | Python RL pipeline (PPO self-play, evaluation), look-ahead search and bot |
 | `packages/client` | React + Vite frontend (not actively developed yet) |
 
