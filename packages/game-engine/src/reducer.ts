@@ -123,6 +123,27 @@ function deductTokenCost(
   return { playerTokens: tokens, bag: newBag };
 }
 
+// ─── Reserve application ──────────────────────────────────────────────────────
+
+// Takes one gold token from the board and adds `card` to the player's reserve.
+// Returns null if reserving is not possible: the reserve is full or the board has
+// no gold. Does NOT remove the card from its source — caller is responsible.
+function applyReserve(state: GameState, playerId: PlayerId, card: Card): GameState | null {
+  const player = state.players[playerId];
+  if (player.reservedCards.length >= MAX_RESERVED) return null;
+
+  const goldTokenIndex = state.board.findIndex(token => token === 'gold');
+  if (goldTokenIndex === -1) return null;
+  const board = [...state.board];
+  board[goldTokenIndex] = null;
+
+  const newState = updatePlayer(state, playerId, {
+    tokens: { ...player.tokens, gold: player.tokens.gold + 1 },
+    reservedCards: [...player.reservedCards, card],
+  });
+  return { ...newState, board };
+}
+
 // ─── Purchase application ─────────────────────────────────────────────────────
 
 // Applies the mechanical effects of buying a card: deducts tokens, updates player
@@ -225,10 +246,17 @@ function endOfTurnSequence(state: GameState): GameState {
   return advanceTurn(state);
 }
 
+// Continues the turn once the player has resolved an interactive ability: first
+// the royal card owed for a crown milestone, if any, then the end of the turn.
+function afterAbilityResolved(state: GameState): GameState {
+  if (state.pendingCrownCheck) return { ...state, phase: 'choose_royal', pendingCrownCheck: false };
+  return endOfTurnSequence(state);
+}
+
 // ─── Resolve card ability ─────────────────────────────────────────────────────
 // Returns updated state but does NOT call endOfTurnSequence — the caller is responsible.
 // Interactive abilities (Token, Take, Wild) set an intermediate phase; the
-// caller must call endOfTurnSequence after the player resolves those actions.
+// caller must call afterAbilityResolved once the player resolves those actions.
 
 function resolveAbility(state: GameState, card: Card): GameState {
   if (!card.ability) return state;
@@ -413,36 +441,18 @@ export function reducer(state: GameState, incomingAction: Action): GameState {
     // ── Mandatory: Reserve Card (from pyramid by id) ──────────────────────────
     case 'RESERVE_CARD_FROM_PYRAMID': {
       if (state.phase !== 'mandatory') return state;
-      if (player.reservedCards.length >= MAX_RESERVED) return state;
-
-      const board = [...state.board];
-      const goldTokenIndex = board.findIndex(token => token === 'gold');
-      if (goldTokenIndex === -1) return state;
-
-      // Find card in pyramid
       const pyramidResult = findCardInPyramid(state.pyramid, action.cardId);
       if (!pyramidResult) return state;
       const { card, level } = pyramidResult;
 
-      board[goldTokenIndex] = null;
-      const playerTokens = { ...player.tokens, gold: player.tokens.gold + 1 };
-      const reservedCards = [...player.reservedCards, card];
-
-      let newState = updatePlayer(state, currentPlayerId, { tokens: playerTokens, reservedCards });
-      newState = { ...newState, board };
-      newState = refillPyramidSlot(newState, level, card.id);
-      return endOfTurnSequence(newState);
+      const newState = applyReserve(state, currentPlayerId, card);
+      if (!newState) return state;
+      return endOfTurnSequence(refillPyramidSlot(newState, level, card.id));
     }
 
     // ── Mandatory: Reserve Card (from deck top) ───────────────────────────────
     case 'RESERVE_CARD_FROM_DECK': {
       if (state.phase !== 'mandatory') return state;
-      if (player.reservedCards.length >= MAX_RESERVED) return state;
-
-      const board = [...state.board];
-      const goldTokenIndex = board.findIndex(token => token === 'gold');
-      if (goldTokenIndex === -1) return state;
-
       const sourceToLevel: Record<'deck_1' | 'deck_2' | 'deck_3', 1 | 2 | 3> = { deck_1: 1, deck_2: 2, deck_3: 3 };
       const level = sourceToLevel[action.source];
       const levelKey = `level${level}` as 'level1' | 'level2' | 'level3';
@@ -450,13 +460,9 @@ export function reducer(state: GameState, incomingAction: Action): GameState {
       if (state.decks[levelKey].length === 0) return state;
       const [card, ...remainingDeck] = state.decks[levelKey];
 
-      board[goldTokenIndex] = null;
-      const playerTokens = { ...player.tokens, gold: player.tokens.gold + 1 };
-      const reservedCards = [...player.reservedCards, card];
-
-      let newState = updatePlayer(state, currentPlayerId, { tokens: playerTokens, reservedCards });
-      newState = { ...newState, board, decks: { ...state.decks, [levelKey]: remainingDeck } };
-      return endOfTurnSequence(newState);
+      const newState = applyReserve(state, currentPlayerId, card);
+      if (!newState) return state;
+      return endOfTurnSequence({ ...newState, decks: { ...state.decks, [levelKey]: remainingDeck } });
     }
 
     // ── Mandatory: Purchase Card ──────────────────────────────────────────────
@@ -470,12 +476,6 @@ export function reducer(state: GameState, incomingAction: Action): GameState {
 
       // Rulebook: "You cannot purchase a Jewel Card with the wild ability unless
       // you have a Jewel Card that has a color (null is not a color)."
-      //
-      // legalMoves has always filtered these out, but the reducer did not, so a
-      // client could buy a wild card with nothing to assign it to — the card
-      // then sat permanently colourless, contributing no bonus and counting
-      // toward no colour for the same-colour victory condition. A property test
-      // comparing the reducer against legalMoves surfaced it.
       const isWild = card.ability === 'wild' || card.ability === 'wild and turn';
       if (isWild && unlockedColors(player).size === 0) return state;
 
@@ -547,10 +547,7 @@ export function reducer(state: GameState, incomingAction: Action): GameState {
 
       // Only the wild card whose ability is being resolved may be assigned, and
       // only while it is still unassigned: the rulebook makes the assignment
-      // permanent ("cannot be changed"). Looking the card up by id alone let a
-      // client re-colour an *older* wild card instead of the pending one, which
-      // moved its bonus and its prestige to a different colour — legalMoves
-      // only ever offered `lastPurchasedCard`.
+      // permanent ("cannot be changed").
       if (state.lastPurchasedCard?.id !== wildCardId) return state;
       const wildCard = player.purchasedCards.find(card => card.id === wildCardId);
       const isWild = wildCard?.ability === 'wild' || wildCard?.ability === 'wild and turn';
@@ -572,18 +569,14 @@ export function reducer(state: GameState, incomingAction: Action): GameState {
         newState = { ...newState, pendingAbility: null };
       }
 
-      if (newState.pendingCrownCheck) return { ...newState, phase: 'choose_royal', pendingCrownCheck: false };
-      return endOfTurnSequence(newState);
+      return afterAbilityResolved(newState);
     }
 
     // ── Ability: Token — take 1 token of card's color from board ─────────────
     case 'TAKE_TOKEN_FROM_BOARD': {
       if (state.phase !== 'resolve_ability') return state;
       // resolve_ability is shared by the Token and Take abilities, so the phase
-      // alone does not say which resolution is owed. Without this check a player
-      // resolving a Take could instead help themselves to a board token of the
-      // card's colour — a different, usually better, effect than the one the
-      // card grants.
+      // alone does not say which resolution is owed.
       if (state.pendingAbility !== 'Token') return state;
       const { index } = action;
       const card = state.lastPurchasedCard;
@@ -597,16 +590,13 @@ export function reducer(state: GameState, incomingAction: Action): GameState {
       const playerTokens = { ...player.tokens, [color]: player.tokens[color] + 1 };
       let newState = updatePlayer(state, currentPlayerId, { tokens: playerTokens });
       newState = { ...newState, board, pendingAbility: null, lastPurchasedCard: null };
-      if (newState.pendingCrownCheck) return { ...newState, phase: 'choose_royal', pendingCrownCheck: false };
-      return endOfTurnSequence(newState);
+      return afterAbilityResolved(newState);
     }
 
     // ── Ability: Take — take 1 gem/pearl from opponent ────────────────────────
     case 'TAKE_TOKEN_FROM_OPPONENT': {
       if (state.phase !== 'resolve_ability') return state;
-      // See TAKE_TOKEN_FROM_BOARD: the phase is shared, so the pending ability
-      // is what decides which resolution is legal. Without this check a player
-      // resolving a Token ability could steal from their opponent instead.
+      // The phase is shared with the Token ability; see TAKE_TOKEN_FROM_BOARD.
       if (state.pendingAbility !== 'Take') return state;
       const { color } = action;
       if (color === 'gold') return state;
@@ -621,8 +611,7 @@ export function reducer(state: GameState, incomingAction: Action): GameState {
       const newPlayerTokens = { ...newState.players[currentPlayerId].tokens, [color]: newState.players[currentPlayerId].tokens[color] + 1 };
       newState = updatePlayer(newState, currentPlayerId, { tokens: newPlayerTokens });
       newState = { ...newState, pendingAbility: null, lastPurchasedCard: null };
-      if (newState.pendingCrownCheck) return { ...newState, phase: 'choose_royal', pendingCrownCheck: false };
-      return endOfTurnSequence(newState);
+      return afterAbilityResolved(newState);
     }
 
     // ── Pass mandatory (deadlock — no legal moves exist) ─────────────────────
@@ -631,9 +620,6 @@ export function reducer(state: GameState, incomingAction: Action): GameState {
 
       // Passing is a deadlock escape hatch, not a way to decline the mandatory
       // action: the rulebook requires taking tokens, reserving or purchasing.
-      // The reducer used to accept this in any mandatory phase, which let a
-      // client skip its obligation entirely — a property test ("every action
-      // outside legalMoves is inert") caught it.
       //
       // mandatoryMoves() already encodes the rule: it returns PASS_MANDATORY as
       // the sole option exactly when nothing else is playable and the bag is
