@@ -50,9 +50,8 @@ export function deckCountsOf(decks: GameState['decks']): DeckCounts {
 /**
  * Replaces the undrawn deck arrays with counts and drops the PRNG seed.
  *
- * Used on its own where both players are controlled by the same caller (the AI
- * training sim, which is omniscient by design and only needs deck *sizes*), and
- * as the first half of `toClientState` for real multiplayer.
+ * This is the first half of `toClientState`; on its own it still shows both
+ * players' reserved cards.
  */
 export function withoutHiddenEngineState(
   state: GameState,
