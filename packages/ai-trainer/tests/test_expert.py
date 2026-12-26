@@ -72,6 +72,11 @@ class TestPlayGames:
         np.testing.assert_array_equal(loaded.states, examples.states)
         np.testing.assert_array_equal(loaded.finals, examples.finals)
 
+    def test_several_files_load_as_one(self, examples, tmp_path):
+        examples.save(tmp_path / "x.npz")
+        both = Examples.load(tmp_path / "x.npz", tmp_path / "x.npz")
+        np.testing.assert_array_equal(both.result, np.tile(examples.result, 2))
+
 
 def test_policy_target_keeps_a_dismissed_move_only_if_it_turned_out_well():
     # The network rates the last two moves at nothing; noise had both tried.

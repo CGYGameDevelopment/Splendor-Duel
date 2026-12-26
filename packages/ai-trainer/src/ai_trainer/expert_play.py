@@ -94,9 +94,14 @@ class Examples:
         return list(cls.__dataclass_fields__)
 
     @classmethod
-    def load(cls, path: Path) -> Examples:
-        with np.load(path) as data:
-            return cls(*(data[k] for k in cls._names()))
+    def load(cls, *paths: Path) -> Examples:
+        """The examples of all the files, joined one field at a time to save memory."""
+        files = [np.load(path) for path in paths]
+        try:
+            return cls(*(np.concatenate([f[k] for f in files]) for k in cls._names()))
+        finally:
+            for f in files:
+                f.close()
 
     def save(self, path: Path) -> None:
         partial = path.with_suffix(".tmp.npz")

@@ -168,6 +168,9 @@ def main(
     promote_threshold: float = typer.Option(0.53, help="Win rate needed to replace best.pt"),
     start: Path = typer.Option(DEFAULT_MODEL, help="Network to begin a new run from"),
     resume: Path | None = typer.Option(None, help="Continue the run that wrote this checkpoint"),
+    extra: Path | None = typer.Option(
+        None, help="Folder of games made elsewhere by scripts/make_games.py; read every generation"
+    ),
     checkpoint_dir: Path = typer.Option(_DEFAULT_DIR, help="Where the run is kept"),
     workers: int = typer.Option(os.cpu_count() or 1, min=1, help="Processes playing games"),
     bf16: bool = typer.Option(
@@ -189,6 +192,7 @@ def main(
     latest, best = checkpoint_dir / "latest.pt", checkpoint_dir / "best.pt"
     optimizer = optim.Adam(model.parameters(), lr=lr, eps=1e-5)
     first = 1
+    used_extra = set(saved.get("used_extra", []))
     if resume is not None:
         first = saved["generation"] + 1
         optimizer.load_state_dict(saved["optimizer_state"])
@@ -221,17 +225,28 @@ def main(
             files = sorted(replay.glob("?????.npz"))
             for stale in files[:-window]:
                 stale.unlink()
-            examples = Examples.concatenate([Examples.load(f) for f in files[-window:]])
+            new = len(fresh)
+            del fresh
+            elsewhere = sorted(extra.glob("*.npz")) if extra else []
+            examples = Examples.load(*files[-window:], *elsewhere)
+            # Games from elsewhere count as new the first time they are seen.
+            unseen = [f for f in elsewhere if f.name not in used_extra]
+            new += sum(len(Examples.load(f)) for f in unseen)
+            used_extra |= {f.name for f in unseen}
 
-            n_batches = max(1, round(reuse * len(fresh) / batch_size))
+            n_batches = max(1, round(reuse * new / batch_size))
             stats = fit(model, optimizer, examples, n_batches, batch_size, rng, bf16)
             save_checkpoint(
-                latest, model, generation=generation, optimizer_state=optimizer.state_dict()
+                latest,
+                model,
+                generation=generation,
+                optimizer_state=optimizer.state_dict(),
+                used_extra=sorted(used_extra),
             )
             row = {
                 "generation": generation,
                 "games": games,
-                "examples": len(fresh),
+                "examples": new,
                 **{k: round(v, 4) for k, v in stats.items()},
             }
             if generation % eval_every == 0 or generation == first + generations - 1:
@@ -246,7 +261,7 @@ def main(
             log.writerow(row)
             log_file.flush()
             typer.echo(
-                f"[{generation:4d}] examples={len(fresh)} "
+                f"[{generation:4d}] examples={new} "
                 + " ".join(f"{k}={stats[k]:.3f}" for k in _LOSSES)
                 + f" {row['seconds']:.0f}s"
             )

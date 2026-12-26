@@ -109,6 +109,9 @@ train-search --generations 20
 train-search --resume checkpoints/search/latest.pt --generations 20
 ```
 
+Other machines can help by making games: `scripts/make_games.py` writes them to a file, and
+`train-search --extra <folder>` learns from every such file in the folder.
+
 `benchmark` measures a player against the fixed models in `models/rivals/`, or any other:
 
 ```bash
