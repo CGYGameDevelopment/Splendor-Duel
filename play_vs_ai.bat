@@ -3,7 +3,7 @@ TITLE Splendor Duel — Play vs AI
 
 :: 1. Build the engine first (sync)
 echo Building game engine...
-call npm run build --workspace=packages/game-engine
+call npm run build --workspace=packages/game-engine --workspace=packages/protocol
 if errorlevel 1 (
     echo Build failed. Aborting.
     pause
@@ -14,21 +14,18 @@ if errorlevel 1 (
 echo Starting game server on port 3001...
 start "Splendor Server" cmd /k "npm run dev --workspace=packages/server"
 
-:: 3. Start the AI game-sim HTTP server
-echo Starting AI game-sim on port 3002...
-start "AI Game Sim" cmd /k "npm run dev --workspace=packages/ai-game-sim"
-
-:: Wait for both servers to initialize
+:: Wait for the server to initialize
 timeout /t 4 /nobreak > nul
 
-:: 4. Start the AI bot using the project venv (creates session, prints session ID)
+:: 3. Start the AI bot using the project venv (creates session, prints session ID).
+::    It plays the model in packages\ai-trainer\models; pass a checkpoint path to use another.
 echo Starting AI bot...
-start "AI Bot" cmd /k ".venv\Scripts\play-vs-ai.exe packages\ai-trainer\checkpoints\best.pt"
+start "AI Bot" cmd /k ".venv\Scripts\play-vs-ai.exe"
 
-:: Wait for bot to create the session and print the ID
-timeout /t 3 /nobreak > nul
+:: Wait for bot to create the session and print the ID (the first run also compiles its engine)
+timeout /t 10 /nobreak > nul
 
-:: 5. Open the human CLI client
+:: 4. Open the human CLI client
 echo Opening human player CLI...
 start "Human Player" cmd /k "npm run dev --workspace=packages/cli-client"
 

@@ -10,8 +10,8 @@ See `README.md` for project overview, setup, and run instructions.
 | `packages/protocol` | Shared client/server WebSocket message and sanitized-state types |
 | `packages/server` | Express + WebSocket server for multiplayer sessions |
 | `packages/cli-client` | Terminal-based interactive client for local play |
-| `packages/ai-game-sim` | HTTP server wrapping game-engine for Python AI training |
-| `packages/ai-trainer` | Python RL training pipeline (PPO, self-play, evaluation) |
+| `packages/ai-game-sim` | HTTP server wrapping game-engine (no longer used by the AI trainer) |
+| `packages/ai-trainer` | Python RL pipeline (PPO self-play, evaluation), look-ahead search and bot |
 | `packages/client` | React + Vite frontend (not actively developed yet) |
 
 ## Architecture Principles
@@ -20,6 +20,7 @@ See `README.md` for project overview, setup, and run instructions.
 - Prioritize **clean, maintainable code** with clear separation of concerns.
 - Game state is immutable — always return new state objects, never mutate in place.
 - Keep the reducer pure: no side effects, no I/O, deterministic given the same inputs.
+- `ai-trainer/src/ai_trainer/engine.py` is a compiled port of the rules for training speed. `game-engine` stays the authority: after a rule change there, regenerate the fixtures (see README) and mirror it.
 - Separate concerns clearly: types in `types.ts`, pure helpers in `helpers.ts`, state transitions in `reducer.ts`, move validation in `legalMoves.ts`.
 
 ## Game Rules

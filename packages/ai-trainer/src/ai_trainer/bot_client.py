@@ -2,18 +2,17 @@
 WebSocket bot client: connects to the game server and plays as the AI.
 
 Usage:
+    play-vs-ai                      # the model shipped in models/
     play-vs-ai checkpoints/best.pt
 
 The bot creates a session, prints the session ID, and waits for a human to join
-using the CLI client. Once both players are connected the game starts automatically.
+using the CLI or browser client.  Once both players are connected the game
+starts automatically.
 
-The bot plays the highest-probability legal move under the trained policy.  It
-does not sample: sampling from a policy that still carries exploration entropy
-makes the opponent feel random regardless of how well trained it is.
-
-With tactics on (the default) the bot also never misses a one-move win: if a
-legal purchase is certain to win the game, it plays that instead of the
-policy's choice.  See tactics.winning_purchase.
+Moves come from the trained network, checked by a look-ahead search (search.py).
+The bot sees only what the server sends any player: the search guesses at decks
+and the opponent's reserved cards instead of knowing them.  --rounds sets how
+hard it thinks; 0 plays on the network's instinct alone.
 """
 
 from __future__ import annotations
@@ -22,105 +21,59 @@ import asyncio
 import json
 from pathlib import Path
 
+import numpy as np
 import torch
 import typer
 import websockets
 
-from .action_space import build_legal_mask, index_to_action
-from .model import build_from_checkpoint
-from .sim_client import SimClient
-from .state_encoder import encode, encode_card_ids
-from .tactics import winning_purchase
-from .train import CHECKPOINT_VERSION
+from . import engine as E
+from .action_space import ACTION_SPACE_SIZE, OFFSET_PURCHASE_CARD
+from .checkpoint import IncompatibleCheckpoint, load_checkpoint
+from .client_state import from_client_state, to_action
+from .evaluate import Player, PolicyPlayer
+from .observation import purchase_wins
+from .search import SearchConfig, SearchPlayer
 
 app = typer.Typer(add_completion=False)
 
+# The server drops messages past 20 a second, and a dropped move would leave the
+# game waiting for the bot forever.
+MIN_SECONDS_PER_MOVE = 0.1
 
-@torch.inference_mode()
-def _pick_action(
-    model,
-    state: dict,
-    legal_moves: list[dict],
-    device: torch.device,
-    greedy: bool,
-    tactics: bool,
-) -> dict | None:
-    """Return a concrete action dict: a certain win if tactics allow, else the policy's choice."""
-    if tactics and (win := winning_purchase(legal_moves, state)) is not None:
-        typer.echo("[AI] Taking a winning purchase.")
-        return win
+DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "splendor-duel.pt"
 
-    obs_t = torch.tensor(encode(state), dtype=torch.float32, device=device).unsqueeze(0)
-    ids_t = torch.tensor(encode_card_ids(state), dtype=torch.long, device=device).unsqueeze(0)
-    mask_t = torch.tensor(build_legal_mask(legal_moves), dtype=torch.bool, device=device).unsqueeze(
-        0
+
+def choose_action(player: Player, state: dict) -> dict | None:
+    """The bot's move in a ClientGameState, as a server Action; None if it has none."""
+    s = from_client_state(state)
+    mask = np.zeros(ACTION_SPACE_SIZE, dtype=np.bool_)
+    legal = E.legal_mask(s, mask)
+    if legal == 0:
+        return None
+    if legal == 1:
+        return to_action(s, int(mask.argmax()))
+    # A purchase that wins on the spot needs no thought, and missing one is the
+    # most obviously wrong thing a bot can do.
+    mine = E.player_offset(s[E.S_CURRENT])
+    for card in range(1, E.N_CARDS + 1):
+        index = OFFSET_PURCHASE_CARD + card - 1
+        if mask[index] and purchase_wins(s, mine, card):
+            return to_action(s, index)
+    return to_action(s, int(player.act(s[None], mask[None])[0]))
+
+
+async def _take_turn(ws, player: Player, state: dict) -> None:
+    # The search is CPU-bound; a thread keeps the socket's keep-alive responsive.
+    action, _ = await asyncio.gather(
+        asyncio.to_thread(choose_action, player, state), asyncio.sleep(MIN_SECONDS_PER_MOVE)
     )
-
-    dist = model.masked_policy(obs_t, ids_t, mask_t)
-    action_idx = int(dist.logits.argmax().item()) if greedy else int(dist.sample().item())
-    return index_to_action(action_idx, legal_moves)
-
-
-async def _take_turn(
-    ws,
-    model,
-    state: dict,
-    client: SimClient,
-    device: torch.device,
-    greedy: bool,
-    tactics: bool,
-) -> None:
-    # Run the blocking HTTP calls in a thread executor so the asyncio event loop
-    # is not blocked while waiting for the game-sim response.
-    loop = asyncio.get_running_loop()
-    legal_moves = await asyncio.wait_for(
-        loop.run_in_executor(None, lambda: client.legal_moves_from_state(state)),
-        timeout=30.0,
-    )
-    if not legal_moves:
-        return
-    action = _pick_action(model, state, legal_moves, device, greedy, tactics)
     if action is None:
-        typer.echo("[AI] Could not map a legal action -- skipping.", err=True)
+        typer.echo("[AI] No legal action -- skipping.", err=True)
         return
     await ws.send(json.dumps({"type": "DISPATCH_ACTION", "action": action}))
 
 
-async def _run(
-    checkpoint: Path,
-    server_url: str,
-    sim_url: str,
-    bot_name: str,
-    greedy: bool,
-    tactics: bool,
-) -> None:
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-    ckpt = torch.load(str(checkpoint), map_location=device, weights_only=True)
-    if ckpt.get("version", 0) != CHECKPOINT_VERSION:
-        typer.echo(
-            f"ERROR: {checkpoint} is checkpoint version {ckpt.get('version', 0)}; this bot "
-            f"needs version {CHECKPOINT_VERSION} (the observation layout changed). "
-            "Train a new model.",
-            err=True,
-        )
-        raise typer.Exit(code=1)
-    model = build_from_checkpoint(ckpt).to(device)
-    model.load_state_dict(ckpt["model_state"])
-    model.eval()
-    typer.echo(f"Loaded: {checkpoint}")
-
-    client = SimClient(base_url=sim_url)
-    if not client.health():
-        typer.echo(
-            f"ERROR: game-sim server not reachable at {sim_url}\n"
-            "Start it with: cd packages/ai-game-sim && npm run dev",
-            err=True,
-        )
-        raise typer.Exit(code=1)
-
-    mode = "greedy policy" if greedy else "sampled policy"
-
+async def _run(player: Player, mode: str, server_url: str, bot_name: str) -> None:
     typer.echo(f"Connecting to {server_url} ...")
     async with websockets.connect(server_url) as ws:
         await ws.send(json.dumps({"type": "CREATE_SESSION", "playerName": bot_name}))
@@ -154,7 +107,7 @@ async def _run(
                 typer.echo(f"Game started! Opponent: {msg.get('opponentName', 'Human')}")
                 typer.echo(f"AI is Player {my_player_id}. Mode: {mode}\n")
                 if state.get("currentPlayer") == my_player_id:
-                    await _take_turn(ws, model, state, client, device, greedy, tactics)
+                    await _take_turn(ws, player, state)
 
             elif msg_type == "STATE_UPDATE":
                 state = msg["state"]
@@ -166,7 +119,7 @@ async def _run(
                         typer.echo("Game over -- Human wins!")
                     break
                 if state.get("currentPlayer") == my_player_id:
-                    await _take_turn(ws, model, state, client, device, greedy, tactics)
+                    await _take_turn(ws, player, state)
 
             elif msg_type == "OPPONENT_DISCONNECTED":
                 typer.echo("Opponent disconnected. Waiting for them to return...")
@@ -185,15 +138,35 @@ async def _run(
 
 @app.command()
 def main(
-    checkpoint: Path = typer.Argument(..., help="Path to a .pt checkpoint file"),
+    checkpoint: Path = typer.Argument(DEFAULT_MODEL, help="Path to a .pt checkpoint file"),
     server: str = typer.Option("ws://localhost:3001", help="WebSocket server URL"),
-    sim_url: str = typer.Option("http://127.0.0.1:3002", help="game-sim server URL"),
     name: str = typer.Option("AI", help="Display name shown to the human player"),
-    greedy: bool = typer.Option(True, help="Pick the highest-probability move instead of sampling"),
-    tactics: bool = typer.Option(True, help="Always play a purchase that wins on the spot"),
+    worlds: int = typer.Option(32, min=1, help="Guesses at the hidden cards searched per move"),
+    rounds: int = typer.Option(
+        64, min=0, help="Look-ahead steps per guess; higher is stronger and slower, 0 is no search"
+    ),
 ) -> None:
     """Run the AI bot. It creates a session and waits for a human to join."""
-    asyncio.run(_run(checkpoint, server, sim_url, name, greedy, tactics))
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    try:
+        model, _ = load_checkpoint(checkpoint, device)
+    except (IncompatibleCheckpoint, FileNotFoundError) as exc:
+        typer.echo(f"ERROR: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Loaded: {checkpoint}")
+
+    player: Player = PolicyPlayer(model)
+    mode = "network only"
+    if rounds > 0:
+        player = SearchPlayer(model, SearchConfig(worlds=worlds, rounds=rounds))
+        mode = f"search ({worlds} worlds x {rounds} rounds)"
+    # Compile (or load the cached) engine now, not on the first move of a game.
+    states = np.zeros((1, E.N_STATE), dtype=np.int32)
+    masks = np.zeros((1, ACTION_SPACE_SIZE), dtype=np.bool_)
+    E.reset_batch(states, masks, np.zeros(1, dtype=np.int64))
+    player.act(states, masks)
+
+    asyncio.run(_run(player, mode, server, name))
 
 
 if __name__ == "__main__":

@@ -10,54 +10,43 @@ help the opponent.
 from __future__ import annotations
 
 import numpy as np
+from numba import njit, prange
 
 
-def compute_gae(
-    rewards: list[float],
-    values: list[float],
-    dones: list[bool],
-    player_ids: list[int],
-    gamma: float,
-    lam: float,
-    out_advantages: np.ndarray,
-    out_returns: np.ndarray,
-    terminal_value: float = 0.0,
-    terminal_player_id: int = 0,
-) -> None:
+@njit(cache=True, parallel=True)
+def compute_gae(rewards, values, dones, players, last_values, last_players, gamma, lam):
     """
-    Compute GAE advantages and discounted returns for a two-player zero-sum game,
-    writing results directly into caller-provided arrays (no intermediate allocation).
+    Advantages and returns for a rollout of T steps over N games.
 
-    Observations are always encoded from the current player's perspective, so
-    consecutive steps from different players have values in opposite frames:
-    V_opponent(s) ~ -V_current(s).  When the next step belongs to the opponent,
-    both the bootstrap value and the accumulated GAE term must be negated to
-    convert them to the current player's perspective before computing the TD error.
+    rewards, values, dones, players: (T, N) arrays.  Step t's reward and value
+    are from the perspective of players[t], who acted there; `dones` marks the
+    step that ended a game (the next row then belongs to a new one).
+    last_values, last_players: (N,), the value of the state after the final
+    step and the player it is valued for.
 
-    terminal_value: value estimate of the state after the last transition,
-    encoded from terminal_player_id's perspective.  Non-zero only for episodes
-    truncated by a step cap (not naturally terminal).  When terminal_player_id
-    differs from the last acting player, terminal_value must be negated to
-    convert it to that player's frame before bootstrapping GAE.
+    Consecutive steps may belong to different players, whose values are in
+    opposite frames: V_opponent(s) = -V_me(s).  Whenever the player changes,
+    both the bootstrap value and the carried advantage are negated.  An extra
+    turn keeps the same player, so the flip cannot be assumed.
+
+    Returns (advantages, returns), both (T, N) float32.
     """
-    n = len(rewards)
-    gae = 0.0
-    # Flip terminal_value if it's in the opponent's frame relative to the last actor.
-    last_player = player_ids[n - 1] if n else 0
-    next_value = -terminal_value if terminal_player_id != last_player else terminal_value
-
-    for t in reversed(range(n)):
-        mask = 0.0 if dones[t] else 1.0
-        # If the next step was taken by the opponent, its value estimate is from
-        # the opponent's frame.  Negate to convert to current player's frame.
-        if t + 1 < n and player_ids[t + 1] != player_ids[t]:
-            nv = -next_value
-            ng = -gae
-        else:
-            nv = next_value
-            ng = gae
-        delta = rewards[t] + gamma * nv * mask - values[t]
-        gae = delta + gamma * lam * mask * ng
-        out_advantages[t] = gae
-        out_returns[t] = gae + values[t]
-        next_value = values[t]
+    steps, games = rewards.shape
+    advantages = np.zeros((steps, games), dtype=np.float32)
+    returns = np.zeros((steps, games), dtype=np.float32)
+    for g in prange(games):
+        next_value = float(last_values[g])
+        next_player = last_players[g]
+        gae = 0.0
+        for t in range(steps - 1, -1, -1):
+            if dones[t, g]:
+                next_value = gae = 0.0
+            elif players[t, g] != next_player:
+                next_value, gae = -next_value, -gae
+            delta = rewards[t, g] + gamma * next_value - values[t, g]
+            gae = delta + gamma * lam * gae
+            advantages[t, g] = gae
+            returns[t, g] = gae + values[t, g]
+            next_value = float(values[t, g])
+            next_player = players[t, g]
+    return advantages, returns

@@ -5,74 +5,89 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from ai_trainer.model import ActorCriticNet
+from ai_trainer import engine as E
+from ai_trainer.model import PolicyValueNet
 from ai_trainer.ppo import PPOConfig, update
-from ai_trainer.self_play import Episode, Transition
-from ai_trainer.state_encoder import encode, encode_card_ids
-from builders import card, player, state, tokens
-
-
-def make_episode(model: ActorCriticNet, n: int, rng: np.random.Generator) -> Episode:
-    """A game of n alternating moves, played by `model` itself, that P1 wins."""
-    ep = Episode()
-    for t in range(n):
-        level1 = [card(i + 1, blue=int(rng.integers(0, 4))) for i in range(5)]
-        s = state([player(tokens(blue=int(rng.integers(0, 4)))), player()], level1, t % 2)
-        obs, ids = encode(s), encode_card_ids(s)
-        mask = np.zeros(358, dtype=bool)
-        mask[rng.choice(358, size=8, replace=False)] = True
-        with torch.no_grad():
-            logits, value = model(torch.from_numpy(obs)[None], torch.from_numpy(ids)[None])
-            dist = torch.distributions.Categorical(
-                logits=logits.masked_fill(~torch.from_numpy(mask)[None], float("-inf"))
-            )
-            action = dist.sample()
-        done = t == n - 1
-        ep.transitions.append(
-            Transition(
-                obs=obs,
-                card_ids=ids,
-                action=int(action),
-                log_prob=float(dist.log_prob(action)),
-                value=float(value),
-                reward=1.0 if done else 0.0,
-                done=done,
-                legal_mask=mask,
-                player_id=t % 2,
-            )
-        )
-    return ep
+from ai_trainer.self_play import OpponentPool, SelfPlay
 
 
 @pytest.fixture
-def setup():
+def model() -> PolicyValueNet:
     torch.manual_seed(0)
-    model = ActorCriticNet(trunk_depth=1, trunk_width=64).eval()
+    return PolicyValueNet(width=32, depth=1)
+
+
+def collect(model, steps=16, games=32, pool=None, **kwargs):
     rng = np.random.default_rng(0)
-    episodes = [make_episode(model, 24, rng) for _ in range(4)]
-    return model, episodes
+    return SelfPlay(games, pool or OpponentPool(rng=rng), rng, **kwargs).collect(model, steps)
+
+
+class TestRollout:
+    def test_records_the_probability_the_policy_gave_each_action(self, model):
+        # PPO's importance ratio starts at exactly 1 only if these agree.
+        rollout = collect(model)
+        opt = torch.optim.SGD(model.parameters(), lr=0.0)
+        stats = update(model, opt, rollout, PPOConfig(n_epochs=1, batch_size=512))
+        assert stats["kl"] == pytest.approx(0.0, abs=1e-5)
+
+    def test_actions_are_legal(self, model):
+        r = collect(model)
+        assert np.take_along_axis(r.masks, r.actions[..., None], axis=2).all()
+
+    def test_a_finished_game_rewards_its_last_mover_by_the_result(self, model):
+        r = collect(model, steps=600, games=16)
+        assert r.dones.any()
+        assert (r.rewards[~r.dones] == 0).all()
+        assert (np.abs(r.rewards[r.dones]) == 1).all()
+        assert sum(r.wins_by.values()) == r.dones.sum()
+
+    def test_league_opponents_steps_are_not_trainable(self, model):
+        # Arrange
+        pool = OpponentPool(rng=np.random.default_rng(1))
+        pool.add(model)
+        # Act
+        r = collect(model, steps=32, games=32, pool=pool, league_frac=0.25)
+        # Assert: both seats act in the league games, only one of them learning.
+        assert r.trainable[:, 8:].all()
+        assert 0.2 < r.trainable[:, :8].mean() < 0.8
+        # The learner keeps one seat for a whole game, whichever it is.
+        for g in np.flatnonzero(~r.dones[:, :8].any(axis=0)):
+            assert len(set(r.players[r.trainable[:, g], g])) <= 1
 
 
 class TestUpdate:
-    def test_runs_every_minibatch_of_every_epoch_without_a_kl_target(self, setup):
-        # Arrange: 96 transitions in minibatches of 16, over 3 epochs.
-        model, episodes = setup
+    def test_runs_every_minibatch_of_every_epoch_without_a_kl_target(self, model):
         opt = torch.optim.Adam(model.parameters(), lr=1e-4)
-        config = PPOConfig(n_epochs=3, batch_size=16, target_kl=None)
-        # Act
-        stats = update(model, opt, episodes, config)
-        # Assert
-        assert stats["updates"] == 3 * 6
+        config = PPOConfig(n_epochs=3, batch_size=128, target_kl=None)
+        stats = update(model, opt, collect(model), config)
+        assert stats["updates"] == 3 * 4
         assert not stats["early_stopped"]
-        assert all(np.isfinite(stats[k]) for k in ("policy_loss", "value_loss", "kl"))
 
-    def test_stops_early_once_the_policy_moves_too_far(self, setup):
-        # Arrange: a large step size and a tiny KL budget.
-        model, episodes = setup
+    def test_stops_early_once_the_policy_moves_too_far(self, model):
         opt = torch.optim.Adam(model.parameters(), lr=1e-1)
-        config = PPOConfig(n_epochs=4, batch_size=16, target_kl=1e-6)
-        # Act
-        stats = update(model, opt, episodes, config)
-        # Assert: at least one step is always taken, but not the full run.
+        config = PPOConfig(n_epochs=4, batch_size=128, target_kl=1e-6)
+        stats = update(model, opt, collect(model), config)
         assert stats["early_stopped"]
-        assert 1 <= stats["updates"] < 4 * 6
+        assert 1 <= stats["updates"] < 4 * 4
+
+    def test_makes_rewarded_actions_more_likely(self, model):
+        # Arrange: every step pays its mover for picking the lowest legal action.
+        r = collect(model, league_frac=0.0)
+        lowest = r.actions == r.masks.argmax(axis=2)
+        r.dones[:] = True
+        r.rewards[:] = np.where(lowest, 1.0, -1.0)
+        flat = r.states.reshape(-1, E.N_STATE), r.masks.reshape(-1, r.masks.shape[2])
+
+        def p_lowest() -> float:
+            from ai_trainer.self_play import evaluate_states
+
+            logits, _ = evaluate_states(model, *flat)
+            first = torch.from_numpy(flat[1].argmax(axis=1))
+            return logits.softmax(-1).gather(1, first[:, None]).mean().item()
+
+        before = p_lowest()
+        # Act
+        opt = torch.optim.Adam(model.parameters(), lr=1e-3)
+        update(model, opt, r, PPOConfig(n_epochs=4, batch_size=128, target_kl=None))
+        # Assert
+        assert p_lowest() > before
