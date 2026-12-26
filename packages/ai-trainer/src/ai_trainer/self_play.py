@@ -6,6 +6,11 @@ network plays both seats and learns from both.  A small share of the games are
 "league" games, where one seat is played by a frozen earlier snapshot; pure
 self-play can cycle through strategies that each beat only the previous one,
 and facing old opponents is what prevents it.
+
+In half of the league games the opponent may only reserve blind when nothing in
+the pyramid can be reserved.  Self-play settled on reserving almost always from
+the decks; people do not, and the learner has to meet their habit to learn what
+knowing an opponent's cards is worth.
 """
 
 from __future__ import annotations
@@ -16,7 +21,12 @@ import numpy as np
 import torch
 
 from . import engine as E
-from .action_space import ACTION_SPACE_SIZE
+from .action_space import (
+    ACTION_SPACE_SIZE,
+    OFFSET_ASSIGN_WILD,
+    OFFSET_RESERVE_DECK,
+    OFFSET_RESERVE_PYRAMID,
+)
 from .model import PolicyValueNet, snapshot
 from .observation import N_CARD_SLOTS, OBS_DIM, encode_batch
 
@@ -77,6 +87,12 @@ def evaluate_states(
         )
     legal = torch.from_numpy(masks).to(device)
     return logits.masked_fill(~legal, float("-inf")), values
+
+
+def _reserve_face_up(masks: np.ndarray, rows: np.ndarray) -> None:
+    """In the selected rows, drop blind reserves wherever a face-up one is legal."""
+    face_up = masks[:, OFFSET_RESERVE_PYRAMID:OFFSET_RESERVE_DECK].any(axis=1)
+    masks[rows & face_up, OFFSET_RESERVE_DECK:OFFSET_ASSIGN_WILD] = False
 
 
 @dataclass
@@ -160,8 +176,10 @@ class SelfPlay:
             if opponent is not None:
                 theirs = np.flatnonzero(players[: self.n_league] != self.learner_seat)
                 if len(theirs):
+                    allowed = self.masks[theirs]
+                    _reserve_face_up(allowed, theirs < self.n_league // 2)
                     logits[torch.from_numpy(theirs)] = evaluate_states(
-                        opponent, self.states[theirs], self.masks[theirs], self.bf16
+                        opponent, self.states[theirs], allowed, self.bf16
                     )[0]
                     out.trainable[t, theirs] = False
 

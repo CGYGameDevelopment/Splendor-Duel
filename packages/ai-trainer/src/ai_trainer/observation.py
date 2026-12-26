@@ -3,9 +3,10 @@ Engine state -> network input, compiled so it costs microseconds per state.
 
 Everything is from the perspective of the player to move.  What that player
 could not know at a real table is never read: the undrawn deck order, the PRNG
-seed, and which cards the opponent has reserved.  Their count per level *is*
-public -- it follows from the deck sizes and the cards in sight -- and so is
-the set of cards nobody has seen yet.  tests/test_observation.py checks that
+seed, and which cards the opponent drew blind from a deck.  A card they reserved
+from the pyramid was in plain sight when they took it, so that one is
+remembered.  The number they hold per level is public too -- it follows from the
+deck sizes and the cards in sight -- and so is the set of cards not yet seen.  tests/test_observation.py checks that
 re-dealing the hidden information leaves the observation unchanged.
 
 Categorical facts (colours, abilities, phases) are one-hot: colours have no
@@ -38,6 +39,7 @@ from .engine import (
     P_BONUS,
     P_COLOR_PRESTIGE,
     P_CROWNS,
+    P_FACE_UP,
     P_N_RESERVED,
     P_PRESTIGE,
     P_PRIVILEGES,
@@ -55,7 +57,13 @@ from .engine import (
 # cost (6), tokens still needed per colour (6), then for me and the opponent:
 # affordable, shortfall after gold, buying it wins, buying it earns a royal.
 CARD_FEATURES = 1 + 7 + 1 + 1 + 6 + 1 + 6 + 6 + 2 * 4  # 37
-N_CARD_SLOTS = E.N_PYRAMID + E.MAX_RESERVED  # the pyramid, then my reserved cards
+# The pyramid, my reserved cards, the opponent's that I saw them take, and the
+# card whose ability is being resolved (a wild being coloured, for instance).
+SLOT_MINE = E.N_PYRAMID
+SLOT_THEIRS = SLOT_MINE + E.MAX_RESERVED
+SLOT_PENDING = SLOT_THEIRS + E.MAX_RESERVED
+N_CARD_SLOTS = SLOT_PENDING + 1
+N_BUYABLE_SLOTS = SLOT_THEIRS  # only these can be bought
 
 # -- Player features -----------------------------------------------------------
 
@@ -83,8 +91,8 @@ OBS_DIM = O_UNSEEN + E.N_CARDS
 @njit(cache=True)
 def mark_unseen(s, viewer, unseen):
     """
-    Set unseen[id] for every card `viewer` cannot place: undrawn, or reserved
-    by the opponent.
+    Set unseen[id] for every card `viewer` cannot place: undrawn, or drawn
+    blind by the opponent.
     """
     unseen[:] = True
     unseen[0] = False
@@ -96,6 +104,10 @@ def mark_unseen(s, viewer, unseen):
     po = player_offset(viewer)
     for i in range(s[po + P_N_RESERVED]):
         unseen[s[po + P_RESERVED + i]] = False
+    oo = player_offset(1 - viewer)
+    for i in range(s[oo + P_N_RESERVED]):
+        if s[oo + P_FACE_UP + i]:
+            unseen[s[oo + P_RESERVED + i]] = False
 
 
 @njit(cache=True)
@@ -158,15 +170,19 @@ def encode(s, obs, card_ids):
     cur = s[E.S_CURRENT]
     mine, theirs = player_offset(cur), player_offset(1 - cur)
 
+    card_ids[:SLOT_MINE] = s[E.S_PYRAMID : E.S_PYRAMID + E.N_PYRAMID]
+    card_ids[SLOT_MINE:SLOT_THEIRS] = s[mine + P_RESERVED : mine + P_RESERVED + E.MAX_RESERVED]
+    slot = SLOT_THEIRS
+    for i in range(s[theirs + P_N_RESERVED]):
+        if s[theirs + P_FACE_UP + i]:
+            card_ids[slot] = s[theirs + P_RESERVED + i]
+            slot += 1
+    # Negative ids are royal cards, whose pending ability is encoded below.
+    card_ids[SLOT_PENDING] = max(0, s[E.S_LAST_CARD])
     for slot in range(N_CARD_SLOTS):
-        if slot < E.N_PYRAMID:
-            card = s[E.S_PYRAMID + slot]
-        else:
-            card = s[mine + P_RESERVED + slot - E.N_PYRAMID]
-        if card:
+        if card_ids[slot]:
             at = O_CARDS + slot * CARD_FEATURES
-            _encode_card(s, card, mine, theirs, obs[at : at + CARD_FEATURES])
-            card_ids[slot] = card
+            _encode_card(s, card_ids[slot], mine, theirs, obs[at : at + CARD_FEATURES])
 
     for i in range(25):
         cell = s[E.S_BOARD + i]
@@ -182,6 +198,9 @@ def encode(s, obs, card_ids):
         if unseen[card]:
             obs[O_UNSEEN + card - 1] = 1.0
             opp_reserved[CARD_LEVEL[card] - 1] += 1
+    for i in range(SLOT_THEIRS, SLOT_PENDING):
+        if card_ids[i]:
+            opp_reserved[CARD_LEVEL[card_ids[i]] - 1] += 1
     for lv in range(3):
         size = E.deck_size(s, lv)
         opp_reserved[lv] -= size

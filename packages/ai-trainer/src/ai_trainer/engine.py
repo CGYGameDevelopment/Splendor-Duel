@@ -125,7 +125,8 @@ P_PRESTIGE = 19
 P_ROYALS = 20  # per royal id 1..4: owned
 P_RESERVED = 24  # 3 card ids, packed to the front
 P_N_RESERVED = 27
-PLAYER_SIZE = 28
+P_FACE_UP = 28  # per reserved slot: taken from the pyramid, so the opponent saw it
+PLAYER_SIZE = 31
 
 N_STATE = S_PLAYERS + 2 * PLAYER_SIZE
 
@@ -462,13 +463,14 @@ def _take_from_pyramid(s, card):
 
 
 @njit(cache=True)
-def _reserve(s, po, card):
+def _reserve(s, po, card, face_up):
     for i in range(25):
         if s[S_BOARD + i] == GOLD:
             s[S_BOARD + i] = EMPTY
             break
     s[po + P_TOKENS + GOLD] += 1
     s[po + P_RESERVED + s[po + P_N_RESERVED]] = card
+    s[po + P_FACE_UP + s[po + P_N_RESERVED]] = face_up
     s[po + P_N_RESERVED] += 1
 
 
@@ -558,7 +560,9 @@ def _purchase(s, po, card):
             in_pyramid = False
             for j in range(i, MAX_RESERVED - 1):
                 s[po + P_RESERVED + j] = s[po + P_RESERVED + j + 1]
+                s[po + P_FACE_UP + j] = s[po + P_FACE_UP + j + 1]
             s[po + P_RESERVED + MAX_RESERVED - 1] = 0
+            s[po + P_FACE_UP + MAX_RESERVED - 1] = 0
             s[po + P_N_RESERVED] -= 1
             break
 
@@ -625,11 +629,11 @@ def apply_action(s, a):
         _purchase(s, po, a - OFFSET_PURCHASE_CARD + 1)
     elif a < OFFSET_RESERVE_DECK:
         card = a - OFFSET_RESERVE_PYRAMID + 1
-        _reserve(s, po, card)
+        _reserve(s, po, card, 1)
         _take_from_pyramid(s, card)
         _end_of_turn(s)
     elif a < OFFSET_ASSIGN_WILD:
-        _reserve(s, po, _draw(s, a - OFFSET_RESERVE_DECK))
+        _reserve(s, po, _draw(s, a - OFFSET_RESERVE_DECK), 0)
         _end_of_turn(s)
     elif a < OFFSET_USE_PRIVILEGE:
         color = a - OFFSET_ASSIGN_WILD

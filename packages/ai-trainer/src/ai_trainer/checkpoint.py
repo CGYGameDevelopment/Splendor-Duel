@@ -8,10 +8,10 @@ import torch
 
 from .model import PolicyValueNet
 
-# v9: in-process engine, new observation layout and network.  Earlier
+# v10: in-process engine, new observation layout and network.  Earlier
 # checkpoints describe a different network on a different input and cannot be
 # converted.
-CHECKPOINT_VERSION = 9
+CHECKPOINT_VERSION = 10
 
 
 class IncompatibleCheckpoint(Exception):

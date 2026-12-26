@@ -8,7 +8,7 @@ the network's value estimate instead of a random playout.
 
 Hidden information
 ------------------
-Deck order, future token draws and the opponent's reserved cards are unknown to
+Deck order, future token draws and cards the opponent drew blind are unknown to
 the player, so the search must not see them either.  Every decision is searched
 over several `worlds`: copies of the state in which everything hidden has been
 re-dealt at random, consistently with what is visible.  Each world grows its own
@@ -27,7 +27,7 @@ from numba import njit, prange
 
 from . import engine as E
 from .action_space import ACTION_SPACE_SIZE
-from .engine import CARD_LEVEL, P_N_RESERVED, P_RESERVED, player_offset
+from .engine import CARD_LEVEL, P_FACE_UP, P_N_RESERVED, P_RESERVED, player_offset
 from .model import PolicyValueNet
 from .observation import mark_unseen
 from .self_play import evaluate_states
@@ -54,7 +54,7 @@ def redeal(s, viewer):
     unseen = np.zeros(E.N_CARDS + 1, dtype=np.bool_)
     mark_unseen(s, viewer, unseen)
     oo = player_offset(1 - viewer)
-    held = 0
+    slot = 0
     for lv in range(3):
         cards = np.array(
             [c for c in range(1, E.N_CARDS + 1) if unseen[c] and CARD_LEVEL[c] == lv + 1]
@@ -65,9 +65,11 @@ def redeal(s, viewer):
         s[start : start + size] = cards[:size]
         # Whatever is unseen but not in the deck is in the opponent's hand.
         for card in cards[size:]:
-            s[oo + P_RESERVED + held] = card
-            held += 1
-    assert held == s[oo + P_N_RESERVED]
+            while s[oo + P_FACE_UP + slot]:
+                slot += 1
+            s[oo + P_RESERVED + slot] = card
+            slot += 1
+    assert slot <= s[oo + P_N_RESERVED]
     s[E.S_RNG] = np.random.randint(-(2**31), 2**31)
 
 

@@ -9,13 +9,13 @@ import pytest
 
 from ai_trainer import engine as E
 from ai_trainer.action_space import ACTION_SPACE_SIZE, action_to_index
-from ai_trainer.client_state import from_client_state, to_action
+from ai_trainer.client_state import OpponentMemory, from_client_state, to_action
 from ai_trainer.observation import N_CARD_SLOTS, OBS_DIM, encode
 
 
 @pytest.fixture(scope="module")
-def pairs(recorded_games) -> list[tuple[np.ndarray, dict, list[dict]]]:
-    """(engine state, the client state for the same moment, the legal moves there)."""
+def pairs(recorded_games) -> list[tuple[np.ndarray, np.ndarray, list[dict]]]:
+    """(engine state, what the bot makes of the client state, the legal moves there)."""
     out = []
     s = np.zeros(E.N_STATE, dtype=np.int32)
     for game in recorded_games:
@@ -24,7 +24,10 @@ def pairs(recorded_games) -> list[tuple[np.ndarray, dict, list[dict]]]:
             if step["action"] is not None:
                 E.apply_action(s, action_to_index(step["action"]))
             if "client" in step and step["state"]["phase"] != "game_over":
-                out.append((s.copy(), step["client"], step["legal"]))
+                o = E.player_offset(1 - s[E.S_CURRENT])
+                held, seen = (s[o + at : o + at + 3] for at in (E.P_RESERVED, E.P_FACE_UP))
+                known = held[seen == 1].tolist()
+                out.append((s.copy(), from_client_state(step["client"], known), step["legal"]))
     assert len(out) > 100
     return out
 
@@ -37,18 +40,61 @@ def observe(s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def test_a_client_state_is_observed_exactly_like_the_engine_state(pairs):
-    for engine_state, client, _ in pairs:
+    for engine_state, decoded, _ in pairs:
         expected, expected_ids = observe(engine_state)
-        actual, actual_ids = observe(from_client_state(client))
+        actual, actual_ids = observe(decoded)
         np.testing.assert_array_equal(actual, expected)
         np.testing.assert_array_equal(actual_ids, expected_ids)
 
 
 def test_actions_are_the_ones_the_server_considers_legal(pairs):
     mask = np.zeros(ACTION_SPACE_SIZE, dtype=np.bool_)
-    for _, client, legal in pairs:
-        s = from_client_state(client)
+    for _, s, legal in pairs:
         E.legal_mask(s, mask)
         ours = {json.dumps(to_action(s, int(i)), sort_keys=True) for i in np.flatnonzero(mask)}
         theirs = {json.dumps(m, sort_keys=True) for m in legal if m["type"] != "SKIP_TO_MANDATORY"}
         assert ours == theirs
+
+
+def view(pyramid, bought=(), held=0, current=1) -> dict:
+    """The parts of a ClientGameState that OpponentMemory reads; the opponent is player 1."""
+    cards = [{"id": i} for i in pyramid]
+    return {
+        "pyramid": {"level1": cards, "level2": [], "level3": []},
+        "players": [
+            {"reservedCardCount": 0, "purchasedCards": []},
+            {"reservedCardCount": held, "purchasedCards": [{"id": i} for i in bought]},
+        ],
+        "currentPlayer": current,
+    }
+
+
+class TestOpponentMemory:
+    def after(self, *states) -> list[int]:
+        memory = OpponentMemory(opponent=1)
+        for state in states:
+            memory.update(state)
+        return memory.known
+
+    def test_remembers_a_card_reserved_from_the_pyramid(self):
+        assert self.after(view([1, 2]), view([1, 3], held=1, current=0)) == [2]
+
+    def test_learns_nothing_from_a_blind_reserve_or_a_purchase(self):
+        assert self.after(view([1, 2]), view([1, 2], held=1, current=0)) == []
+        assert self.after(view([1, 2]), view([1, 3], bought=[2], current=0)) == []
+
+    def test_my_own_reserve_is_not_theirs(self):
+        assert self.after(view([1, 2], current=0), view([1, 3], current=1)) == []
+
+    def test_forgets_a_card_once_it_is_bought(self):
+        held = view([1, 3], held=1, current=1)
+        assert self.after(view([1, 2]), held, view([1, 3], bought=[2], current=0)) == []
+
+    def test_an_undone_purchase_is_remembered_again_without_the_card_it_revealed(self):
+        # Arrange: they reserve 2; later, in one turn, buy it and then card 1.
+        opening, mine = view([1, 2]), view([1, 3], held=1, current=0)
+        start = view([1, 3], held=1, current=1)
+        bought = view([1, 3], bought=[2])
+        both = view([3, 4], bought=[2, 1])
+        # Act: undo returns to `start`; 4 goes back to the deck, unseen by the bot's rules.
+        assert self.after(opening, mine, start, bought, both, dict(start)) == [2]

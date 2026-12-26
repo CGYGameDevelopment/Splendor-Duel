@@ -37,6 +37,18 @@ class TestRedeal:
             redeal(s, s[E.S_CURRENT])
             assert all_cards(s) == list(range(1, E.N_CARDS + 1))
 
+    def test_keeps_the_cards_the_opponent_took_in_plain_sight(self):
+        kept = 0
+        for s in positions(300, moves=80)[0]:
+            o = E.player_offset(1 - s[E.S_CURRENT])
+            face_up = s[o + E.P_FACE_UP : o + E.P_FACE_UP + 3] == 1
+            before = s[o + E.P_RESERVED : o + E.P_RESERVED + 3].copy()
+            redeal(s, s[E.S_CURRENT])
+            after = s[o + E.P_RESERVED : o + E.P_RESERVED + 3]
+            assert (after[face_up] == before[face_up]).all()
+            kept += face_up.sum()
+        assert kept > 20
+
     def test_cards_stay_in_the_deck_of_their_level(self):
         for s in positions(100, moves=60)[0]:
             redeal(s, s[E.S_CURRENT])

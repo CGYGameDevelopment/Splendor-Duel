@@ -3,8 +3,8 @@ PolicyValueNet: structured policy + value network for Splendor Duel.
 
 Body
 ----
-  card_encoder   37 -> 64 -> 64, shared by the pyramid and my reserved cards;
-                 each group (level 1, 2, 3, reserved) is pooled by max and mean,
+  card_encoder   37 -> 64 -> 64, shared by every visible card; each group
+                 (level 1, 2, 3, mine, opponent's known, pending) is pooled by max and mean,
                  because the order of cards within a group means nothing
   trunk          pooled cards + every non-card feature -> width, then residual
                  blocks
@@ -50,12 +50,12 @@ from .action_space import (
     OFFSET_USE_PRIVILEGE,
     VALID_LINES,
 )
-from .observation import CARD_FEATURES, N_CARD_SLOTS, O_BOARD, OBS_DIM
+from .observation import CARD_FEATURES, N_BUYABLE_SLOTS, N_CARD_SLOTS, O_BOARD, OBS_DIM
 
 _N_LINES = len(VALID_LINES)
 _N_CARD_IDS = OFFSET_RESERVE_PYRAMID - OFFSET_PURCHASE_CARD  # 67
 _N_PYRAMID = 12
-_CARD_GROUPS = (slice(0, 5), slice(5, 9), slice(9, 12), slice(12, 15))
+_CARD_GROUPS = (slice(0, 5), slice(5, 9), slice(9, 12), slice(12, 15), slice(15, 18), slice(18, 19))
 _CARD_DIM = 64
 _CTX_DIM = 64
 _N_COLORS = 6  # takeable: five gems and pearl
@@ -183,10 +183,12 @@ class PolicyValueNet(nn.Module):
         color = self.cell_color(h).float().reshape(b, 2, _N_COLORS)
         single = position[:, 1:] + torch.bmm(color, cells.transpose(1, 2))
 
-        ctx = self.card_ctx(h).unsqueeze(1).expand(-1, N_CARD_SLOTS, -1)
-        slot = self.card_scores(torch.cat([cards, ctx], dim=-1)).float()
+        ctx = self.card_ctx(h).unsqueeze(1).expand(-1, N_BUYABLE_SLOTS, -1)
+        slot = self.card_scores(torch.cat([cards[:, :N_BUYABLE_SLOTS], ctx], dim=-1)).float()
         # Column 0 collects the empty slots and is dropped.
-        buy = slot.new_zeros(b, _N_CARD_IDS + 1).scatter(1, card_ids, slot[..., 0])[:, 1:]
+        buy = slot.new_zeros(b, _N_CARD_IDS + 1).scatter(
+            1, card_ids[:, :N_BUYABLE_SLOTS], slot[..., 0]
+        )[:, 1:]
         reserve = slot.new_zeros(b, _N_CARD_IDS + 1).scatter(
             1, card_ids[:, :_N_PYRAMID], slot[:, :_N_PYRAMID, 1]
         )[:, 1:]
