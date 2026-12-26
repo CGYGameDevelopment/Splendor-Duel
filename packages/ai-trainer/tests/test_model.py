@@ -12,11 +12,13 @@ from ai_trainer.action_space import (
     OFFSET_PURCHASE_CARD,
     OFFSET_RESERVE_PYRAMID,
 )
+from ai_trainer.bot_client import DEFAULT_MODEL
 from ai_trainer.checkpoint import (
     IncompatibleCheckpoint,
     load_checkpoint,
     save_checkpoint,
 )
+from ai_trainer.evaluate import GreedyPlayer, PolicyPlayer, play_match
 from ai_trainer.model import PolicyValueNet
 from ai_trainer.self_play import evaluate_states
 from games import new_games, positions
@@ -85,3 +87,11 @@ class TestCheckpoint:
         torch.save({"version": 8}, tmp_path / "old.pt")
         with pytest.raises(IncompatibleCheckpoint):
             load_checkpoint(tmp_path / "old.pt")
+
+
+def test_the_shipped_model_plays_well():
+    # Guards against changing the observation or network without retraining:
+    # the file would still load, but its input would no longer mean the same.
+    shipped, _ = load_checkpoint(DEFAULT_MODEL)
+    result = play_match(PolicyPlayer(shipped), GreedyPlayer(), 20, seed=0)
+    assert result.win_rate > 0.9
