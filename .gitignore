@@ -19,6 +19,7 @@ build/
 
 # AI trainer
 **/checkpoints/
+packages/ai-trainer/games/
 
 # Logs
 *.log

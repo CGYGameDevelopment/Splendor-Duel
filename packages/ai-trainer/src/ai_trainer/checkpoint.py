@@ -11,7 +11,11 @@ from .model import PolicyValueNet
 # v10: in-process engine, new observation layout and network.  Earlier
 # checkpoints describe a different network on a different input and cannot be
 # converted.
-CHECKPOINT_VERSION = 10
+# v11: auxiliary heads.  A v10 network plays exactly as it did, so it still
+# loads; its auxiliary heads start untrained.
+CHECKPOINT_VERSION = 11
+_READABLE = (10, 11)
+_AUXILIARY = ("outcome.", "belief.")
 
 
 class IncompatibleCheckpoint(Exception):
@@ -35,11 +39,13 @@ def load_checkpoint(path: Path, device: torch.device | str = "cpu") -> tuple[Pol
     """Returns (model in eval mode, the checkpoint's full payload)."""
     payload = torch.load(path, map_location=device, weights_only=True)
     version = payload.get("version", 0)
-    if version != CHECKPOINT_VERSION:
+    if version not in _READABLE:
         raise IncompatibleCheckpoint(
             f"{path} is checkpoint version {version}; this trainer needs version "
             f"{CHECKPOINT_VERSION}. Train a new model or use the one shipped in models/."
         )
     model = PolicyValueNet(**payload["arch"]).to(device)
-    model.load_state_dict(payload["model_state"])
+    missing, unexpected = model.load_state_dict(payload["model_state"], strict=False)
+    if unexpected or any(version > 10 or not key.startswith(_AUXILIARY) for key in missing):
+        raise IncompatibleCheckpoint(f"{path} does not match the network: {missing + unexpected}")
     return model.eval(), payload
