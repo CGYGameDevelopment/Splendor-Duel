@@ -2,9 +2,12 @@ import { useState } from 'react';
 import type { GameSession } from '../../connection/useGameSession';
 import styles from './Lobby.module.css';
 
-// The game server runs beside the web server, so a phone that opened this page by
-// the computer's LAN address finds the game at that same address.
-const DEFAULT_SERVER = `ws://${window.location.hostname}:3001`;
+// In development the game server runs beside Vite, so a phone that opened this page by
+// the computer's LAN address finds the game at that same address. The built page is
+// served by the game server itself; browsers allow only wss:// from an https:// page.
+const DEFAULT_SERVER = import.meta.env.DEV
+  ? `ws://${window.location.hostname}:3001`
+  : `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}`;
 
 export interface LobbyProps {
   session: GameSession;

@@ -86,6 +86,22 @@ Or use `play_vs_ai.bat`, which does all of that. `play-vs-ai --rounds N` sets ho
 looks ahead: higher is stronger and slower, `0` plays on instinct alone. The default, 512, takes
 about a second per decision on a 4-core machine; try 128 if that is too slow.
 
+### From anywhere, through Cloudflare
+
+[cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+gives the game on your computer a temporary public link, with no Cloudflare account. Install it,
+then run `play_vs_ai_cloudflare.bat`, or by hand:
+
+```bash
+npm run build --workspace=packages/game-engine --workspace=packages/protocol --workspace=packages/client
+npm run dev --workspace=packages/server              # port 3001, hosts the page and the game
+play-vs-ai                                           # prints a session ID
+cloudflared tunnel --url http://localhost:3001       # prints the link
+```
+
+Open the `https://....trycloudflare.com` link on any device and join with the session ID. Anyone
+with the link can reach the game until you stop `cloudflared`.
+
 The bot saves finished games to `packages/ai-trainer/games/` (no names; not committed; turn it off
 with `--no-save-games`). `human-games` reports how well the network reads them.
 
