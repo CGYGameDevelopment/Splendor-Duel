@@ -9,7 +9,8 @@ import {
 import cardsData from './data/jewel-cards.json';
 import royalCardsData from './data/royal-cards.json';
 
-const ALL_CARDS: Card[] = cardsData as Card[];
+/** Every jewel card in the game. Public knowledge: a player may reason about cards not yet seen. */
+export const JEWEL_CARDS: readonly Card[] = cardsData as Card[];
 const ALL_ROYAL_CARDS: Card[] = royalCardsData as Card[];
 
 function makePlayer(): PlayerState {
@@ -46,9 +47,9 @@ export function createInitialState(
     return result.items;
   };
 
-  const level1 = shuffled(ALL_CARDS.filter(card => card.level === 1));
-  const level2 = shuffled(ALL_CARDS.filter(card => card.level === 2));
-  const level3 = shuffled(ALL_CARDS.filter(card => card.level === 3));
+  const level1 = shuffled(JEWEL_CARDS.filter(card => card.level === 1));
+  const level2 = shuffled(JEWEL_CARDS.filter(card => card.level === 2));
+  const level3 = shuffled(JEWEL_CARDS.filter(card => card.level === 3));
   const royalDeck = shuffled(ALL_ROYAL_CARDS);
 
   // Reveal pyramid: PYRAMID_LEVEL1_COUNT, PYRAMID_LEVEL2_COUNT, PYRAMID_LEVEL3_COUNT

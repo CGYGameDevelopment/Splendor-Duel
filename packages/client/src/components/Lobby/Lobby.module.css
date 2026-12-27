@@ -105,19 +105,25 @@
   font-size: 12px;
 }
 
-.aiHint {
-  font-size: 11px;
-  color: var(--text-dim);
-  border-left: 3px solid var(--accent);
-  padding: 6px 10px;
-  background: rgba(224, 165, 68, 0.06);
+.aiPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.aiHint code {
-  background: var(--panel-sunken);
-  padding: 1px 6px;
-  border-radius: 3px;
+.choice {
+  display: flex;
+  gap: 6px;
+}
+
+.choice button {
+  flex: 1;
+}
+
+.choice button[aria-pressed='true'] {
   color: var(--accent-strong);
+  border-color: var(--accent);
+  background: rgba(224, 165, 68, 0.16);
 }
 
 /* The join code is the one thing the host has to read out loud, so it is set

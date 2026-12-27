@@ -48,6 +48,12 @@ export interface GameSession {
   reset: () => void;
 }
 
+/** A game in progress as the table needs it, whoever runs it. */
+export type TableSession = Pick<GameSession, 'info' | 'dispatch' | 'undo' | 'reset'> & {
+  /** Shown while it is the opponent's turn. */
+  waitingHint?: string;
+};
+
 type Intent =
   | { kind: 'create' }
   | { kind: 'join'; sessionId: string }

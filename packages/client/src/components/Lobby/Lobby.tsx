@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { GameSession } from '../../connection/useGameSession';
+import type { LocalGameControls } from '../../localGame/useLocalGame';
+import { THINK_TIMES } from '../../localGame/storage';
 import styles from './Lobby.module.css';
 
 // In development the game server runs beside Vite, so a phone that opened this page by
@@ -11,14 +13,16 @@ const DEFAULT_SERVER = import.meta.env.DEV
 
 export interface LobbyProps {
   session: GameSession;
+  local: LocalGameControls;
 }
 
-export function Lobby({ session }: LobbyProps) {
+export function Lobby({ session, local }: LobbyProps) {
   const [name, setName] = useState('');
   const [server, setServer] = useState(DEFAULT_SERVER);
   const [joinId, setJoinId] = useState('');
 
   const { info, connectAndCreate, connectAndJoin } = session;
+  const { settings, changeSettings } = local;
 
   const handleCreate = () => {
     if (!name.trim()) return;
@@ -35,8 +39,44 @@ export function Lobby({ session }: LobbyProps) {
       <div className={styles.card}>
         <h1 className={styles.title}>Splendor Duel</h1>
         <div className={styles.subtitle}>
-          Multiplayer or play vs the trained AI bot
+          Play the AI on this device, or a friend online
         </div>
+
+        <div className={styles.aiPanel}>
+          <div className={styles.field}>
+            <label id="first-player">Who goes first</label>
+            <div className={styles.choice} role="group" aria-labelledby="first-player">
+              {[true, false].map(humanFirst => (
+                <button
+                  key={String(humanFirst)}
+                  aria-pressed={settings.humanFirst === humanFirst}
+                  onClick={() => changeSettings({ humanFirst })}
+                >
+                  {humanFirst ? 'You' : 'The AI'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="think-time">AI thinking time per decision</label>
+            <select
+              id="think-time"
+              value={settings.thinkMs}
+              onChange={e => changeSettings({ thinkMs: Number(e.target.value) })}
+            >
+              {THINK_TIMES.map(ms => (
+                <option key={ms} value={ms}>{ms / 1000} seconds</option>
+              ))}
+            </select>
+          </div>
+          <div className={styles.actions}>
+            {local.saved && <button className="primary" onClick={local.resume}>Continue game</button>}
+            <button className={local.saved ? '' : 'primary'} onClick={local.start}>
+              {local.saved ? 'New game' : 'Play the AI'}
+            </button>
+          </div>
+        </div>
+        <div className={styles.divider} />
 
         <div className={styles.field}>
           <label>Your name</label>
@@ -79,7 +119,7 @@ export function Lobby({ session }: LobbyProps) {
                 onClick={handleCreate}
                 disabled={!name.trim() || info.status === 'connecting'}
               >
-                Create new game
+                Create online game
               </button>
             </div>
             <div className={styles.divider} />
@@ -102,10 +142,6 @@ export function Lobby({ session }: LobbyProps) {
                   Join
                 </button>
               </div>
-            </div>
-            <div className={styles.aiHint}>
-              <strong>Vs AI:</strong> in another terminal, run{' '}
-              <code>play-vs-ai checkpoints/best.pt</code>. The bot prints a session ID — paste it above and click Join.
             </div>
           </>
         )}
