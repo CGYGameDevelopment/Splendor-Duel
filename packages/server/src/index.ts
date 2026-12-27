@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import http from 'http';
+import path from 'path';
 import WebSocket, { WebSocketServer } from 'ws';
 import type { PlayerId } from '@splendor-duel/game-engine';
 import { decodeWireMessage } from '@splendor-duel/protocol';
@@ -32,6 +33,12 @@ app.get('/sessions', (_req, res) => {
 app.get('/health', (_req, res) => {
   res.json({ ok: true });
 });
+
+/**
+ * The built browser client, if there is one, so that a single address (such as a
+ * tunnel's) serves both the page and the game.
+ */
+app.use(express.static(path.resolve(__dirname, '../../client/dist')));
 
 // ─── WebSocket ────────────────────────────────────────────────────────────────
 
