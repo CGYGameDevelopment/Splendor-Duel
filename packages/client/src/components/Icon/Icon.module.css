@@ -18,6 +18,8 @@
 .gold { fill: #f6c95f; }
 .goldDeep { fill: #c98a26; }
 
+.goldLine { fill: none; stroke: #f6c95f; stroke-width: 2; }
+
 .paper { fill: #f3e6c4; }
 .paperShade { fill: #cdb788; }
 .paperEnd { fill: #fff6dd; }

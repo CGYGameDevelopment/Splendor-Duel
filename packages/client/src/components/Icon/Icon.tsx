@@ -46,6 +46,21 @@ const ICONS: Record<IconName, ReactNode> = {
       <path className={styles.ribbon} d="M7.9 10.3h8.2v3.4H7.9z" />
     </>
   ),
+  /** A cup, for the points that win the game. */
+  prestige: (
+    <>
+      <path className={styles.goldLine} d="M6 5H2.2c0 4 1.6 6.3 5 6.8M18 5h3.8c0 4-1.6 6.3-5 6.8" />
+      <path className={styles.gold} d="M5.5 2.5h13c0 7-1.6 11.5-6.5 11.5S5.5 9.5 5.5 2.5z" />
+      <path className={styles.goldDeep} d="M10.5 13.5h3v4h-3zM6.8 17.5h10.4v4H6.8z" />
+    </>
+  ),
+  tokens: (
+    <>
+      <circle className={styles.goldDeep} cx="15" cy="9.5" r="8" />
+      <circle className={styles.gold} cx="9" cy="14.5" r="8" />
+      <circle className={styles.shade} cx="9" cy="14.5" r="4.8" />
+    </>
+  ),
   bag: (
     <>
       <path className={styles.leather} d="M8.2 7.4C4.6 10.2 2.6 14 3 17.3c.4 3 3.4 4.3 9 4.3s8.6-1.3 9-4.3c.4-3.3-1.6-7.1-5.2-9.9z" />

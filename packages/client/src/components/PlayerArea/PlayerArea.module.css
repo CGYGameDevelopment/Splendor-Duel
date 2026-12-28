@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 10px 14px 12px;
 }
 
 /* The player to move gets the accent border; nothing else on the panel moves. */
@@ -11,13 +11,18 @@
   box-shadow: 0 0 0 1px var(--accent), var(--shadow-3);
 }
 
+/* ─── Name and headline numbers ──────────────────────────────────────────── */
+
 .header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }
 
 .name {
+  min-width: 0;
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 700;
@@ -26,148 +31,114 @@
   white-space: nowrap;
 }
 
-.youBadge,
-.turnTag {
-  flex-shrink: 0;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.youBadge {
-  color: var(--text-dim);
-  border: 1px solid var(--border-strong);
-}
-
-.turnTag {
-  margin-left: auto;
-  color: #241607;
-  background: var(--accent);
-}
-
-/* ─── Headline numbers ───────────────────────────────────────────────────── */
+.active .name { color: var(--accent-strong); }
 
 .stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  display: flex;
+  gap: 12px;
 }
 
 .stat {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 1px;
-  padding: 5px 2px;
-  border-radius: var(--radius-sm);
-  background: var(--panel-sunken);
-}
-
-.statValue {
-  font-size: 18px;
+  gap: 4px;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
+
+.stat svg { font-size: 17px; }
 
 .statGoal {
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-faint);
-}
-
-.statLabel {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-dim);
 }
 
-/* ─── Per-colour grid ────────────────────────────────────────────────────── */
+/* What the player has none of stays in place but steps back. */
+.zero { opacity: 0.4; }
+
+/* ─── Per colour ─────────────────────────────────────────────────────────── */
 
 .gemGrid {
   display: grid;
-  grid-template-columns: auto repeat(7, 1fr);
-  align-items: center;
-  row-gap: 5px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   column-gap: 2px;
 }
 
-.rowLabel,
-.sectionLabel {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-}
-
-.rowLabel { padding-right: 6px; }
-
-.cell {
+.column {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  min-height: 20px;
-  justify-content: center;
+  gap: 5px;
 }
 
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.cell.zero { opacity: 0.28; }
+
 .count {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-
-/* A colour the player has none of stays in place but steps back. */
-.zero { opacity: 0.3; }
 
 /* Card bonuses are squares so they never read as tokens. */
 .bonus {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  gap: 4px;
+  min-width: 24px;
   height: 22px;
+  padding: 0 5px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
 .bonus-white { background: var(--gem-white); color: #1b1a17; }
 .bonus-blue  { background: var(--gem-blue); }
 .bonus-green { background: var(--gem-green); }
 .bonus-red   { background: var(--gem-red); }
-.bonus-black { background: #17161b; border-color: var(--gem-black-light); }
+.bonus-black { background: #35303f; border-color: var(--gem-black-light); }
 
+/* On a dark plate, so the cup shows on any colour. */
 .colorPoints {
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-right: -4px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(10, 9, 14, 0.8);
+  font-size: 11px;
   color: var(--accent-strong);
 }
 
-/* ─── Reserved and royals ────────────────────────────────────────────────── */
+/* ─── Reserved and royal cards ───────────────────────────────────────────── */
 
-.section {
+.cards {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .reserved {
   --card-w: 82px;
   display: flex;
   gap: 8px;
-  min-height: 24px;
-  align-items: center;
 }
 
 .hiddenCard {
@@ -178,47 +149,35 @@
   border: 1.5px solid #a58ad0;
 }
 
-.none {
-  font-size: 12px;
-  color: var(--text-faint);
-}
-
-.royals {
+.royal {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, #4a3570 0%, #251b3a 100%);
+  border: 1px solid #9a7cc9;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent-strong);
 }
 
 /* ─── Phone ──────────────────────────────────────────────────────────────── */
 
 @media (max-width: 700px), (max-height: 500px) {
   .player {
-    gap: 8px;
-    padding: 10px 12px;
-  }
-
-  .stat { padding: 3px 2px; }
-  .statValue { font-size: 16px; }
-
-  /* Count beside the token rather than under it saves a line per player. */
-  .cell {
-    flex-direction: row;
-    gap: 4px;
+    gap: 7px;
+    padding: 7px 10px 9px;
   }
 
   .reserved { --card-w: 64px; }
-
-  .section {
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
-  }
 }
 
-/* Seven token-and-count pairs do not fit side by side on the smallest phones. */
+/* Seven columns are tight on the smallest phones. */
 @media (max-width: 379px) {
-  .cell {
-    flex-direction: column;
-    gap: 2px;
-  }
+  .stats { gap: 9px; }
+  .bonus { gap: 2px; padding: 0 3px; }
+  .colorPoints { margin-right: -2px; padding: 1px 2px; }
 }
