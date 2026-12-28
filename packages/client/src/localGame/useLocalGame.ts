@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { randomSeed } from '@splendor-duel/game-engine';
 import type { Action } from '@splendor-duel/game-engine';
 import { toClientState } from '@splendor-duel/protocol';
-import { chooseAction } from '../ai/chooseAction';
+import { Bot } from '../ai/bot';
 import { openWorkerPool } from '../ai/workerPool';
-import type { WorkerPool } from '../ai/workerPool';
 import type { TableSession } from '../connection/useGameSession';
 import { botSituation, canUndo, isBotsTurn, newLocalGame, play, undo } from './game';
 import { readGame, readSettings, writeGame, writeSettings } from './storage';
@@ -41,7 +40,7 @@ export function useLocalGame(active: boolean): LocalGameControls {
   const [settings, setSettings] = useState(readSettings);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const pool = useRef<WorkerPool | null>(null);
+  const bot = useRef<Bot | null>(null);
 
   useEffect(() => writeGame(game), [game]);
   useEffect(() => writeSettings(settings), [settings]);
@@ -51,26 +50,23 @@ export function useLocalGame(active: boolean): LocalGameControls {
   const playing = active && open && game !== null;
   useEffect(() => {
     if (!playing) return;
-    const opened = openWorkerPool(WORLDS);
-    pool.current = opened;
-    opened.ready.then(() => setLoaded(true), () => { /* reported when the bot is to move */ });
+    const opened = new Bot(() => openWorkerPool(WORLDS), setLoaded);
+    bot.current = opened;
     return () => {
       opened.close();
-      pool.current = null;
-      setLoaded(false);
+      bot.current = null;
     };
   }, [playing]);
 
   const { thinkMs } = settings;
   useEffect(() => {
-    if (!playing || !isBotsTurn(game) || !pool.current) return;
-    const { ready } = pool.current;
+    const thinker = bot.current;
+    if (!playing || !isBotsTurn(game) || !thinker) return;
     const aborter = new AbortController();
     const think = async () => {
-      const searchers = await ready;
       const effort = { worlds: WORLDS, rounds: MAX_ROUNDS, ms: thinkMs };
       const [action] = await Promise.all([
-        chooseAction(searchers, botSituation(game), effort, randomSeed(), aborter.signal),
+        thinker.choose(botSituation(game), effort, randomSeed(), aborter.signal),
         pause(MIN_MS_PER_MOVE),
       ]);
       if (aborter.signal.aborted) return;
@@ -131,7 +127,10 @@ export function useLocalGame(active: boolean): LocalGameControls {
     changeSettings: change => setSettings(current => ({ ...current, ...change })),
     saved: game !== null,
     start,
-    resume: () => setOpen(true),
+    resume: () => {
+      setError(null);
+      setOpen(true);
+    },
     leave: () => setOpen(false),
     session,
   };

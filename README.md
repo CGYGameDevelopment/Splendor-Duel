@@ -83,6 +83,9 @@ npm run preview --workspace=packages/client
 To host it on Cloudflare Pages, use that build command and the output folder `packages/client/dist`.
 Online games against a person still need the server; enter its address on the start screen.
 
+To see how well a phone copes, open `/check.html` on it. It measures how many positions per second the
+AI looks at with 1 to 4 workers and, in the full check, whether the phone slows down over 10 minutes.
+
 ### With the Python bot
 
 A trained model ships in `packages/ai-trainer/models/`. Install the Python package once:

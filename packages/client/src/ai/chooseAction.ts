@@ -16,10 +16,10 @@ export interface Effort {
 }
 
 /** How often to compare notes. Short enough to stop on time, long enough to cost nothing. */
-const SLICE_MS = 100;
+export const SLICE_MS = 100;
 
 /** Splits `total` as evenly as possible. */
-function shares(total: number, parts: number): number[] {
+export function shares(total: number, parts: number): number[] {
   return Array.from({ length: parts }, (_, i) => Math.floor((total + i) / parts));
 }
 

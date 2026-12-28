@@ -12,6 +12,11 @@ export default defineConfig({
   optimizeDeps: {
     include: ['@splendor-duel/game-engine', '@splendor-duel/protocol'],
   },
+  build: {
+    rolldownOptions: {
+      input: ['index.html', 'check.html'].map(page => path.resolve(__dirname, page)),
+    },
+  },
   server: {
     port: 5173,
     fs: {
