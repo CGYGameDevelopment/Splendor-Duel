@@ -174,8 +174,8 @@
   width: 26px;
   aspect-ratio: 5 / 7;
   border-radius: 3px;
-  background: var(--panel-sunken);
-  border: 1px solid var(--border-strong);
+  background: repeating-linear-gradient(45deg, #3b2f57 0 3px, #2b2142 3px 6px);
+  border: 1.5px solid #a58ad0;
 }
 
 .none {

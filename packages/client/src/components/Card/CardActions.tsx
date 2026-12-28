@@ -15,6 +15,8 @@ export interface CardActionsProps {
   actions: CardAction[];
   /** The card at reading size, shown in the touch sheet. */
   preview: ReactNode;
+  /** What the card does, in words, for the touch sheet. */
+  notes?: readonly string[];
 }
 
 /**
@@ -26,7 +28,7 @@ export interface CardActionsProps {
  * sheet with an enlarged card and full-size buttons. The sheet opens even when
  * no action is available, because it is also how a small card is read.
  */
-export function CardActions({ title, actions, preview }: CardActionsProps) {
+export function CardActions({ title, actions, preview, notes = [] }: CardActionsProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
 
@@ -54,6 +56,11 @@ export function CardActions({ title, actions, preview }: CardActionsProps) {
           <div className={styles.sheet}>
             {preview}
             <div className={styles.sheetActions}>
+              {notes.length > 0 && (
+                <ul className={styles.notes}>
+                  {notes.map(note => <li key={note}>{note}</li>)}
+                </ul>
+              )}
               {actions.map(action => (
                 <button
                   key={action.label}

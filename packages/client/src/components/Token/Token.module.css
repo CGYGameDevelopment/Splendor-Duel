@@ -1,41 +1,24 @@
-/*
- * The chip a gem sits in.
- *
- * Depth comes from four stacked effects rather than one drop shadow, which is
- * what separates a disc from a thing sitting on a table:
- *   1. a contact shadow on the surface below
- *   2. a rim highlight along the top edge, where the light lands
- *   3. a rim shadow along the bottom edge, in the bezel's own shade
- *   4. an inner ring, so the gem looks seated in the metal rather than printed
- */
+/* The picture has the light and the rim in it; only the shadow on the table is added. */
 
 .token {
   position: relative;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
   border-radius: 50%;
   flex-shrink: 0;
-  padding: 2px;
-  background:
-    linear-gradient(160deg, var(--bezel-light) 0%, var(--bezel) 48%, var(--bezel-deep) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.55),
-    0 2px 3px rgba(0, 0, 0, 0.45),
-    0 4px 8px -2px rgba(0, 0, 0, 0.5);
-  --bezel-light: #cdb68a;
-  --bezel: #8d7448;
-  --bezel-deep: #4a3a1d;
+  box-shadow: var(--token-shadow);
+  --token-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 7px -1px rgba(0, 0, 0, 0.5);
 }
 
-/* Pearl and gold get a cooler and warmer bezel so the chip reads as a set. */
-.pearl { --bezel-light: #e7e0d0; --bezel: #a99d86; --bezel-deep: #5e5747; }
-.gold  { --bezel-light: #ffe9a8; --bezel: #c79b35; --bezel-deep: #6b4e10; }
+.token img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-touch-callout: none;
+}
 
-.size-sm { padding: 1.5px; }
-.size-md { padding: 2px; }
-.size-lg { padding: 2.5px; }
+.size-sm { width: 25px; height: 25px; }
+.size-md { width: 38px; height: 38px; }
+.size-lg { width: 51px; height: 51px; }
 
 /* ─── Interaction ────────────────────────────────────────────────────────── */
 
@@ -54,8 +37,6 @@
   transform: translateY(-3px) scale(1.06);
   outline: none;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.5),
     0 6px 10px rgba(0, 0, 0, 0.5),
     0 0 0 2px var(--accent);
   filter: brightness(1.08);
@@ -67,7 +48,6 @@
 
 .selected {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
     0 3px 6px rgba(0, 0, 0, 0.5),
     0 0 0 3px var(--accent-strong),
     0 0 16px 2px rgba(243, 193, 104, 0.55);

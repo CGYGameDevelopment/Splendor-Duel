@@ -1,0 +1,26 @@
+.icon {
+  display: block;
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  overflow: visible;
+}
+
+.solid { fill: currentColor; }
+.shade { fill: rgba(0, 0, 0, 0.28); }
+.line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.gold { fill: #f6c95f; }
+.goldDeep { fill: #c98a26; }
+
+.paper { fill: #f3e6c4; }
+.paperShade { fill: #cdb788; }
+.paperEnd { fill: #fff6dd; }
+.ribbon { fill: #b3322f; }
+
+.leather { fill: #a9713f; }

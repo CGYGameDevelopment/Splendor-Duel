@@ -215,6 +215,9 @@ python packages/client/scripts/make_parity.py situations.jsonl packages/client/s
 
 `match.ts` plays the browser bot against the Python bot; see its header for the options.
 
+The pictures of the gems, tokens and wood in `src/components/Gem/art` are committed too. They are made
+by `python packages/client/scripts/render_gems.py`, which needs `numpy` and `pillow`.
+
 ---
 
 ## Packages

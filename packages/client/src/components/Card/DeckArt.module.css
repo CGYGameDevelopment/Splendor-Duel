@@ -1,0 +1,12 @@
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ray { fill: var(--tier); opacity: 0.2; }
+.frame { fill: none; stroke: var(--tier); stroke-width: 1.6; opacity: 0.8; }
+.stone { fill: var(--tier); }
+.medal { fill: var(--tier-dark); stroke: var(--tier); stroke-width: 2.5; }
+.medalLine { fill: none; stroke: var(--tier); stroke-width: 1; opacity: 0.6; }

@@ -1,10 +1,16 @@
 import type { Board as BoardType } from '@splendor-duel/game-engine';
+import { SPIRAL_ORDER } from '@splendor-duel/game-engine';
 import { Token } from '../Token/Token';
+import { woodPicture } from '../Gem/art';
+import { BoardHeader } from './BoardHeader';
+import type { BoardHeaderProps } from './BoardHeader';
+import { BoardPath } from './BoardPath';
+import { SCREEN_CELLS } from './boardLayout';
 import styles from './Board.module.css';
 
 export type CellMode = 'normal' | 'highlight' | 'dimmed';
 
-export interface BoardProps {
+export interface BoardProps extends BoardHeaderProps {
   board: BoardType;
   /** Cells that are part of the active selection (rendered with selected style on the token). */
   selected?: Set<number>;
@@ -15,18 +21,20 @@ export interface BoardProps {
   onCellClick?: (index: number) => void;
 }
 
-export function Board({ board, selected, clickable, dimmed, onCellClick }: BoardProps) {
+export function Board({ board, selected, clickable, dimmed, onCellClick, ...header }: BoardProps) {
   return (
-    <div className={styles.boardWrap}>
+    <div className={styles.boardWrap} style={{ backgroundImage: `url(${woodPicture})` }}>
+      <BoardHeader {...header} />
       <div className={styles.board}>
-        {board.map((cell, idx) => {
+        {SCREEN_CELLS.map(idx => {
+          const cell = board[idx];
           const isSelected = selected?.has(idx) ?? false;
           const isDimmed = dimmed?.has(idx) ?? false;
           const isClickable = clickable?.has(idx) ?? false;
 
           const cellCls = [
             styles.cell,
-            cell === null && styles.vacant,
+            idx === SPIRAL_ORDER[0] && styles.centre,
             isSelected && styles.highlight,
             isClickable && !isSelected && styles.selectable,
             isDimmed && styles.dimmed,
@@ -45,6 +53,7 @@ export function Board({ board, selected, clickable, dimmed, onCellClick }: Board
             </div>
           );
         })}
+        <BoardPath />
       </div>
     </div>
   );

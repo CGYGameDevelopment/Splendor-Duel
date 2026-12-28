@@ -263,11 +263,9 @@ export function Game({ session, onLeave }: GameProps) {
                 clickable={cellInteraction.clickable}
                 dimmed={cellInteraction.dimmed}
                 onCellClick={cellInteraction.onClick}
+                bagCount={bagTotal}
+                privileges={state.privileges}
               />
-              <div className={styles.tableInfo}>
-                <span>Bag <strong>{bagTotal}</strong></span>
-                <span>Privileges on table <strong>{state.privileges}</strong></span>
-              </div>
             </div>
             <div className={styles.controls}>
               <TurnControls
