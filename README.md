@@ -67,6 +67,24 @@ The lobby fills in the matching server address. If the page does not load, allow
 
 ## Play Against the AI
 
+### In the browser, with nothing else running
+
+`packages/client` can play the AI by itself: open the page and press **Play the AI**. The rules,
+the network and the search all run on the device, so the built page works from any static host. The
+first game downloads the network (12 MB). The game is kept in the browser's storage and survives a
+reload or a closed tab. The start screen sets who goes first and how long the AI may think per
+decision.
+
+```bash
+npm run build --workspace=packages/game-engine --workspace=packages/protocol --workspace=packages/client
+npm run preview --workspace=packages/client
+```
+
+To host it on Cloudflare Pages, use that build command and the output folder `packages/client/dist`.
+Online games against a person still need the server; enter its address on the start screen.
+
+### With the Python bot
+
 A trained model ships in `packages/ai-trainer/models/`. Install the Python package once:
 
 ```bash
@@ -162,6 +180,38 @@ node packages/ai-trainer/scripts/generate_engine_fixture.js
 npm run test:python
 ```
 
+### The AI in the browser
+
+`packages/client/src/ai` ports the bot to TypeScript, on top of the real `game-engine`:
+
+| File | Port of |
+|---|---|
+| `observation.ts`, `actionSpace.ts` | `observation.py`, `action_space.py` |
+| `clientState.ts` | `client_state.py`, and dealing the hidden cards from `search.py` |
+| `search.ts` | `search.py`, without tree reuse, root noise and bf16 |
+| `chooseAction.ts` | `choose_action` in `bot_client.py`; shares the worlds out over the workers |
+| `wasm/network.c` | `model.py`, the only part not in TypeScript |
+
+Workers cannot share memory on a plain static host, so each searches its own worlds and their visit
+counts are added up. The bot is given only what `toClientState` shows its seat, plus the cards it saw
+reserved from the pyramid.
+
+`wasm/network.wasm` and `wasm/network.bin` are committed because the hosting build has only Node.
+After training a new model or changing `network.c`, remake them and the test's fixture, then check
+the port against Python:
+
+```bash
+pip install -e packages/ai-trainer ziglang==0.17.1
+python packages/client/scripts/build_wasm.py
+python packages/client/scripts/export_network.py
+npx tsx packages/client/scripts/match.ts --deals 4 --record situations.jsonl
+python packages/client/scripts/make_parity.py situations.jsonl parity.json.gz
+npx tsx packages/client/scripts/check_parity.ts parity.json.gz
+python packages/client/scripts/make_parity.py situations.jsonl packages/client/src/ai/__tests__/parity.json.gz 40
+```
+
+`match.ts` plays the browser bot against the Python bot; see its header for the options.
+
 ---
 
 ## Packages
@@ -173,4 +223,4 @@ npm run test:python
 | `packages/server` | Express + WebSocket multiplayer server |
 | `packages/cli-client` | Terminal client for local play |
 | `packages/ai-trainer` | Python reinforcement learning pipeline, trained model and bot |
-| `packages/client` | React + Vite frontend (not actively developed) |
+| `packages/client` | React + Vite frontend: online games, and the AI in the browser |

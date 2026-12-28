@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { useGameSession } from './connection/useGameSession';
+import { useLocalGame } from './localGame/useLocalGame';
 import { Lobby } from './components/Lobby/Lobby';
 import { Game } from './components/Game/Game';
 
@@ -19,6 +20,9 @@ function wantsDemo(): boolean {
 export default function App() {
   const session = useGameSession();
   const { status } = session.info;
+  // An online game, or an attempt at one, takes the screen from the one against the AI.
+  const offline = status === 'disconnected';
+  const local = useLocalGame(offline);
 
   // Show the game once a session is in progress, has finished, or the opponent disconnected
   // mid-game (so the user can see the final state). Otherwise stay in the lobby.
@@ -35,5 +39,7 @@ export default function App() {
     );
   }
 
-  return inGame ? <Game session={session} /> : <Lobby session={session} />;
+  if (inGame) return <Game session={session} />;
+  if (offline && local.session) return <Game session={local.session} onLeave={local.leave} />;
+  return <Lobby session={session} local={local} />;
 }

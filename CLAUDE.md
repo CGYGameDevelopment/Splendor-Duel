@@ -11,7 +11,7 @@ See `README.md` for project overview, setup, and run instructions.
 | `packages/server` | Express + WebSocket server for multiplayer sessions |
 | `packages/cli-client` | Terminal-based interactive client for local play |
 | `packages/ai-trainer` | Python RL pipeline (PPO self-play, evaluation), look-ahead search and bot |
-| `packages/client` | React + Vite frontend (not actively developed yet) |
+| `packages/client` | React + Vite frontend; `src/ai` is the bot ported to the browser |
 
 ## Architecture Principles
 

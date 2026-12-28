@@ -10,12 +10,12 @@ const CONDITION_LABEL: Record<string, string> = {
 export interface GameOverProps {
   state: ClientGameState;
   myPlayerId: 0 | 1 | null;
+  opponentName: string;
   onPlayAgain: () => void;
 }
 
-export function GameOver({ state, myPlayerId, onPlayAgain }: GameOverProps) {
+export function GameOver({ state, myPlayerId, opponentName, onPlayAgain }: GameOverProps) {
   const youWon = state.winner !== null && state.winner === myPlayerId;
-  const winnerLabel = state.winner === null ? '—' : `Player ${state.winner}`;
   const condition = state.winCondition ? CONDITION_LABEL[state.winCondition] ?? state.winCondition : '';
 
   return (
@@ -23,7 +23,7 @@ export function GameOver({ state, myPlayerId, onPlayAgain }: GameOverProps) {
       <div className={styles.crest} aria-hidden="true">{youWon ? '♛' : '⚔'}</div>
       <div className={styles.title}>Game over</div>
       <div className={`${styles.outcome} ${youWon ? styles.win : styles.lose}`}>
-        {youWon ? 'Victory' : `${winnerLabel} wins`}
+        {youWon ? 'Victory' : `${opponentName} wins`}
       </div>
       {condition && <div className={styles.subtle}>by {condition}</div>}
       <div className={styles.actions}>

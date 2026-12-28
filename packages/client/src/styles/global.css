@@ -152,7 +152,7 @@ button.primary:hover:not(:disabled) {
   border-color: #ffe6ad;
 }
 
-input[type="text"], input[type="number"] {
+input[type="text"], input[type="number"], select {
   font-family: inherit;
   font-size: inherit;
   color: var(--text);
@@ -163,7 +163,7 @@ input[type="text"], input[type="number"] {
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
-input:focus {
+input:focus, select:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4), 0 0 0 3px rgba(224, 165, 68, 0.22);
@@ -178,8 +178,8 @@ input:focus {
 @media (hover: none), (pointer: coarse) {
   button { min-height: 42px; }
 
-  /* iOS zooms the page when focusing an input set smaller than 16px. */
-  input[type="text"], input[type="number"] { font-size: 16px; }
+  /* iOS zooms the page when focusing a field set smaller than 16px. */
+  input[type="text"], input[type="number"], select { font-size: 16px; }
 }
 
 /* ─── Scrollbars ─────────────────────────────────────────────────────────── */

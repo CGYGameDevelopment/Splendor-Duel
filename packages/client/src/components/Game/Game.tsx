@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Action, BoardCell, GemColor, TokenColor } from '@splendor-duel/game-engine';
 import { TOKEN_COLORS } from '@splendor-duel/game-engine';
-import type { GameSession } from '../../connection/useGameSession';
+import type { TableSession } from '../../connection/useGameSession';
 import { Board } from '../Board/Board';
 import { Pyramid } from '../Pyramid/Pyramid';
 import { PlayerArea } from '../PlayerArea/PlayerArea';
@@ -16,7 +16,9 @@ import { buildLegalMovesIndex } from '../../actions/legalMovesIndex';
 import styles from './Game.module.css';
 
 export interface GameProps {
-  session: GameSession;
+  session: TableSession;
+  /** Offered when the game can be left and picked up again. */
+  onLeave?: () => void;
 }
 
 /** Occupied cells that cannot be clicked, dimmed so the clickable ones stand out. */
@@ -24,8 +26,8 @@ function tokensOutside(board: readonly BoardCell[], clickable: ReadonlySet<numbe
   return new Set(board.flatMap((token, i) => (token && !clickable.has(i) ? [i] : [])));
 }
 
-export function Game({ session }: GameProps) {
-  const { info, dispatch, undo, reset } = session;
+export function Game({ session, onLeave }: GameProps) {
+  const { info, dispatch, undo, reset, waitingHint } = session;
   const state = info.state;
 
   const myPlayerId = info.playerId;
@@ -205,12 +207,13 @@ export function Game({ session }: GameProps) {
           )}
         </div>
         <div className={styles.headerMeta}>
-          Session <strong>{info.sessionId}</strong>
+          {info.sessionId && <>Session <strong>{info.sessionId}</strong></>}
+          {onLeave && !showGameOver && <button onClick={onLeave}>Menu</button>}
         </div>
       </div>
 
       {showGameOver ? (
-        <GameOver state={state} myPlayerId={myPlayerId} onPlayAgain={reset} />
+        <GameOver state={state} myPlayerId={myPlayerId} opponentName={oppName} onPlayAgain={reset} />
       ) : (
         <div className={styles.layout}>
           <div className={styles.players}>
@@ -271,7 +274,7 @@ export function Game({ session }: GameProps) {
                 state={state}
                 legal={legal}
                 isMyTurn={isMyTurn}
-                reconnecting={reconnecting}
+                waitingHint={reconnecting ? 'Connection lost. Getting you back into the game...' : waitingHint}
                 canUndo={info.canUndo}
                 selectionLength={tokenSelection.selected.length}
                 canConfirmTake={tokenSelection.canConfirm}
