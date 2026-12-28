@@ -33,6 +33,13 @@ export interface Searcher {
   run(budget: Budget): Promise<Progress>;
 }
 
+/** Searchers that share a decision. */
+export interface SearcherPool {
+  /** Resolves once all of them are ready to search. */
+  ready: Promise<readonly Searcher[]>;
+  close(): void;
+}
+
 /** Does the work on the thread it is called from. */
 export class LocalSearcher implements Searcher {
   private search: Search | null = null;
