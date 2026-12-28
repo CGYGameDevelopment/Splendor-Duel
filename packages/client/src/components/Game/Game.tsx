@@ -21,9 +21,12 @@ export interface GameProps {
   onLeave?: () => void;
 }
 
-/** Occupied cells that cannot be clicked, dimmed so the clickable ones stand out. */
+/**
+ * Tokens that cannot be clicked, dimmed so the clickable ones stand out. Not
+ * gold: it is never picked from the board, so dimming it would say nothing.
+ */
 function tokensOutside(board: readonly BoardCell[], clickable: ReadonlySet<number>): Set<number> {
-  return new Set(board.flatMap((token, i) => (token && !clickable.has(i) ? [i] : [])));
+  return new Set(board.flatMap((token, i) => (token && token !== 'gold' && !clickable.has(i) ? [i] : [])));
 }
 
 export function Game({ session, onLeave }: GameProps) {
