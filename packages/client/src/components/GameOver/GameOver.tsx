@@ -1,4 +1,5 @@
 import type { ClientGameState } from '@splendor-duel/protocol';
+import { Icon } from '../Icon/Icon';
 import styles from './GameOver.module.css';
 
 const CONDITION_LABEL: Record<string, string> = {
@@ -20,7 +21,7 @@ export function GameOver({ state, myPlayerId, opponentName, onPlayAgain }: GameO
 
   return (
     <div className={`${styles.banner} ${youWon ? styles.won : styles.lost}`}>
-      <div className={styles.crest} aria-hidden="true">{youWon ? '♛' : '⚔'}</div>
+      <div className={styles.crest} aria-hidden="true">{youWon ? <Icon name="crown" /> : '⚔'}</div>
       <div className={styles.title}>Game over</div>
       <div className={`${styles.outcome} ${youWon ? styles.win : styles.lose}`}>
         {youWon ? 'Victory' : `${opponentName} wins`}

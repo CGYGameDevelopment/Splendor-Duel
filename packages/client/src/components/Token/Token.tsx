@@ -1,14 +1,10 @@
 import type { TokenColor } from '@splendor-duel/game-engine';
-import { Gem } from '../Gem/Gem';
+import { tokenPicture } from '../Gem/art';
 import styles from './Token.module.css';
 
 /**
- * A physical token: a gem seated in a metal bezel.
- *
- * The artwork lives in <Gem>; this adds the chip around it, the interaction
- * states and the optional count badge. Tokens used to be flat circles stamped
- * with a letter (W/U/G/R/B/P), which read as a legend rather than a game piece
- * and forced players to learn an abbreviation per colour.
+ * A physical token: a stone on an enamelled disc, or a gold coin. The picture
+ * is the whole piece; this adds the interaction states and the count badge.
  */
 
 const TOKEN_LABEL: Record<TokenColor, string> = {
@@ -34,13 +30,10 @@ export interface TokenProps {
   title?: string;
 }
 
-const GEM_SIZE = { sm: 'sm', md: 'md', lg: 'lg' } as const;
-
 export function Token({ color, size = 'md', count, selected, dimmed, onClick, title }: TokenProps) {
   const cls = [
     styles.token,
     styles[`size-${size}`],
-    styles[color],
     onClick && styles.clickable,
     selected && styles.selected,
     dimmed && styles.dimmed,
@@ -60,7 +53,7 @@ export function Token({ color, size = 'md', count, selected, dimmed, onClick, ti
         }
       } : undefined}
     >
-      <Gem color={color} size={GEM_SIZE[size]} label={TOKEN_LABEL[color]} />
+      <img src={tokenPicture(color)} alt={TOKEN_LABEL[color]} draggable={false} />
     </span>
   );
 

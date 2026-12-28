@@ -1,0 +1,44 @@
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(ellipse 75% 70% at 50% 45%, var(--glow) 0%, var(--dusk) 100%);
+}
+
+/* Per look, from the brightest facet to the darkest, then the air behind. */
+.white { --c1: #fff; --c2: #e4e9ee; --c3: #aab6c2; --c4: #6f7d8c; --glow: #8796a6; --dusk: #2b343f; }
+.blue  { --c1: #cfe6ff; --c2: #6aa9ff; --c3: #2f6ad0; --c4: #173d8c; --glow: #2c5cae; --dusk: #0b1a3b; }
+.green { --c1: #d3ffdf; --c2: #64d68c; --c3: #2a9a57; --c4: #115a31; --glow: #23794a; --dusk: #062417; }
+.red   { --c1: #ffd9d2; --c2: #ff7d70; --c3: #d23a38; --c4: #821a20; --glow: #9b2a2c; --dusk: #2f090e; }
+.black { --c1: #dcd8ea; --c2: #8f89a6; --c3: #565068; --c4: #2c2838; --glow: #5b5570; --dusk: #131119; }
+.wild  { --c1: #fff3c9; --c2: #f5cb68; --c3: #cf9430; --c4: #855514; --glow: #a8782c; --dusk: #33200a; }
+.plain { --c1: #f2efe8; --c2: #c6c0b4; --c3: #948d80; --c4: #5d574d; --glow: #837b6e; --dusk: #2a2722; }
+
+.bright { fill: var(--c1); }
+.light { fill: var(--c2); }
+.mid { fill: var(--c3); }
+.deep { fill: var(--c4); }
+
+.rock { fill: color-mix(in srgb, var(--dusk) 72%, #000); }
+.sparkle { fill: #fff; opacity: 0.85; }
+.ray { fill: var(--c2); opacity: 0.16; }
+
+.gold { fill: #edbd55; }
+.goldFillDeep { fill: #b97f24; }
+.goldLine { fill: none; stroke: #f3c966; }
+.goldShade { fill: none; stroke: #94611a; }
+.bead { fill: #fff2c6; }
+.velvet { fill: var(--dusk); }
+.chain {
+  fill: none;
+  stroke: #f3c966;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 3.6;
+}
+
+.wall { fill: color-mix(in srgb, var(--c4) 80%, var(--dusk)); }
+.wallLight { fill: color-mix(in srgb, var(--c3) 75%, var(--dusk)); }
+.window { fill: #ffe39a; }
+.gate { fill: #ffd880; }

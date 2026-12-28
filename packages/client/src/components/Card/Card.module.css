@@ -32,12 +32,13 @@
 
 /* ─── Colour identity ────────────────────────────────────────────────────── */
 
-.white { --card-color: #d9d4c5; --band-text: #1b1a17; }
-.blue  { --card-color: var(--gem-blue); }
-.green { --card-color: var(--gem-green); }
-.red   { --card-color: var(--gem-red); }
-.black { --card-color: #0d0c11; }
-.wild  { --card-color: var(--accent); --band-text: #241607; }
+.white { --card-color: #e2ddcf; --card-shade: #bdb6a4; --band-text: #1b1a17; }
+.blue  { --card-color: #3b7ae4; --card-shade: #1f4fae; }
+.green { --card-color: #35ab64; --card-shade: #1d7542; }
+.red   { --card-color: #da4543; --card-shade: #a22729; }
+.black { --card-color: #57526a; --card-shade: #2f2b3b; }
+.wild  { --card-color: #f0bd58; --card-shade: #c98a2b; --band-text: #241607; }
+.plain { --card-color: #a39b8c; --card-shade: #756e61; --band-text: #1b1a17; }
 
 /* A buyable card is the one state worth flagging before hover; nearly every
    card is reservable, so ringing those too would mark the whole pyramid. */
@@ -55,8 +56,10 @@
   justify-content: space-between;
   height: 27%;
   padding: 0 calc(var(--w) * 0.07);
-  background: var(--card-color);
+  flex-shrink: 0;
+  background: linear-gradient(170deg, var(--card-color) 20%, var(--card-shade) 100%);
   color: var(--band-text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .points {
@@ -69,54 +72,38 @@
 .bonus {
   display: flex;
   align-items: center;
-  gap: calc(var(--w) * 0.02);
+  gap: 0;
 }
 
-.bonus svg {
-  width: calc(var(--w) * 0.2);
-  height: calc(var(--w) * 0.2);
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+.bonus img {
+  width: calc(var(--w) * 0.25);
+  height: calc(var(--w) * 0.25);
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
 }
 
-.wildMark {
-  font-size: calc(var(--w) * 0.11);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-/* ─── Middle: crowns and ability ─────────────────────────────────────────── */
+/* ─── Middle: scene, crowns and ability ──────────────────────────────────── */
 
 .middle {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
-  flex-direction: column;
+  align-items: flex-end;
+  padding: calc(var(--w) * 0.035);
+}
+
+/* On a dark plate, to stand out from any scene. */
+.marks {
+  position: relative;
+  display: flex;
   align-items: center;
-  justify-content: center;
   gap: calc(var(--w) * 0.03);
-  /* A faint wash of the card colour so the face is not a neutral slab. */
-  background: color-mix(in srgb, var(--card-color) 14%, transparent);
-}
-
-.crowns {
-  font-size: calc(var(--w) * 0.17);
-  line-height: 1;
-  letter-spacing: 0.05em;
-  color: var(--accent-strong);
-}
-
-.ability {
-  font-size: calc(var(--w) * 0.095);
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--text);
-  padding: calc(var(--w) * 0.015) calc(var(--w) * 0.06);
-  border: 1px solid var(--border-strong);
+  padding: calc(var(--w) * 0.02) calc(var(--w) * 0.045);
   border-radius: 999px;
-  background: var(--panel-sunken);
-  white-space: nowrap;
+  background: rgba(10, 9, 14, 0.8);
+  box-shadow: 0 0 0 1px rgba(246, 201, 95, 0.55), 0 1px 3px rgba(0, 0, 0, 0.5);
+  font-size: calc(var(--w) * 0.175);
+  color: #fff;
 }
 
 /* ─── Cost ───────────────────────────────────────────────────────────────── */
@@ -143,16 +130,18 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background-image: radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.4), transparent 55%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
-.pip-white { background: var(--gem-white); color: #1b1a17; border-color: #fff; }
-.pip-blue  { background: var(--gem-blue); }
-.pip-green { background: var(--gem-green); }
-.pip-red   { background: var(--gem-red); }
-.pip-black { background: #17161b; border-color: var(--gem-black-light); }
-.pip-pearl { background: var(--gem-pearl); color: #4a1530; border-color: #fff; }
-.pip-gold  { background: var(--gem-gold); color: #241607; }
+.pip-white { background-color: var(--gem-white); color: #1b1a17; border-color: #fff; }
+.pip-blue  { background-color: var(--gem-blue); }
+.pip-green { background-color: var(--gem-green); }
+.pip-red   { background-color: var(--gem-red); }
+.pip-black { background-color: #17161b; border-color: var(--gem-black-light); }
+.pip-pearl { background-color: var(--gem-pearl); color: #4a1530; border-color: #fff; }
+.pip-gold  { background-color: var(--gem-gold); color: #241607; }
 
 /* ─── Hover actions ──────────────────────────────────────────────────────── */
 
@@ -214,6 +203,16 @@
   gap: 18px;
 }
 
+.notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
 .sheetActions {
   flex: 1;
   display: flex;
@@ -226,34 +225,38 @@
 .back {
   align-items: center;
   justify-content: center;
-  gap: calc(var(--w) * 0.02);
-  background: var(--panel-sunken);
-  border: 2px solid var(--tier);
-  color: var(--tier);
+  border-color: var(--tier);
+  background: var(--tier-dark);
+  /* The edges of the cards below the top one. */
+  box-shadow:
+    0 2px 0 -1px var(--tier-dark), 0 2px 0 0 var(--tier),
+    0 4px 0 -1px var(--tier-dark), 0 4px 0 0 color-mix(in srgb, var(--tier) 55%, #000),
+    var(--shadow-3);
 }
 
-.back[data-level='1'] { --tier: #7fa0c0; }
-.back[data-level='2'] { --tier: #cbb062; }
-.back[data-level='3'] { --tier: #cf8456; }
-
-.backLabel {
-  font-size: calc(var(--w) * 0.095);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
+.back[data-level='1'] { --tier: #86b4dc; --tier-dark: #142c47; }
+.back[data-level='2'] { --tier: #e6c264; --tier-dark: #43300d; }
+.back[data-level='3'] { --tier: #ee9a6c; --tier-dark: #4b1a18; }
 
 .backLevel {
+  position: relative;
   font-family: var(--font-display);
-  font-size: calc(var(--w) * 0.36);
+  font-size: calc(var(--w) * 0.34);
   font-weight: 700;
   line-height: 1;
+  color: #fff3d6;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
 .backCount {
-  font-size: calc(var(--w) * 0.095);
+  position: absolute;
+  bottom: calc(var(--w) * 0.08);
+  padding: 0 calc(var(--w) * 0.07);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: calc(var(--w) * 0.12);
   font-weight: 600;
-  color: var(--text-dim);
+  color: var(--text);
 }
 
 /* ─── Empty slot ─────────────────────────────────────────────────────────── */

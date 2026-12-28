@@ -1,29 +1,25 @@
-import type { Card as CardType, CardAbility } from '@splendor-duel/game-engine';
+import type { Card as CardType } from '@splendor-duel/game-engine';
 import { CROWN_MILESTONES } from '@splendor-duel/game-engine';
 import type { ClientGameState } from '@splendor-duel/protocol';
+import { abilityOf } from '../Card/abilities';
+import { Icon } from '../Icon/Icon';
 import styles from './RoyalCards.module.css';
 
 export interface RoyalCardsProps {
   state: ClientGameState;
 }
 
-const ABILITY_LABEL: Partial<Record<CardAbility, string>> = {
-  Turn: 'Extra turn',
-  Token: 'Take gem',
-  Take: 'Steal',
-  Privilege: 'Privilege',
-};
-
 /**
  * Royal cards get their own tile rather than reusing the jewel Card: they have
  * no cost, colour or bonus, only prestige and an optional ability.
  */
 export function RoyalCard({ card, onClick }: { card: CardType; onClick?: () => void }) {
+  const ability = abilityOf(card);
   const content = (
     <>
-      <span className={styles.points}>♛ {card.points}</span>
-      <span className={styles.ability}>
-        {card.ability ? ABILITY_LABEL[card.ability] ?? card.ability : 'No ability'}
+      <span className={styles.points}><Icon name="crown" /> {card.points}</span>
+      <span className={styles.ability} title={ability?.effect}>
+        {ability ? <><Icon name={ability.icon} /> {ability.label}</> : 'No ability'}
       </span>
     </>
   );

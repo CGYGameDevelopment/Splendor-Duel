@@ -1,10 +1,6 @@
 /*
- * The 5x5 token board.
- *
- * Depth is the whole point here: each cell is a well cut into the board, with a
- * shadow across its upper-left inner edge and a catch-light along its lower
- * right. Tokens then sit *in* the wells rather than floating on a flat grid,
- * and the empty cells still read as cells.
+ * The token board: pale squares let into dark planks, with the way the board is
+ * refilled drawn from square to square. The tokens lie on top of the path.
  */
 
 .boardWrap {
@@ -12,67 +8,140 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  padding: 8px 8px 12px;
+  border-radius: var(--radius);
+  background-color: #4a2a1e;
+  background-size: cover;
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 160, 0.18), inset 0 0 26px rgba(0, 0, 0, 0.55), var(--shadow-2);
 }
+
+/* ─── Above the squares ──────────────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  max-width: 340px;
+  color: #ffeccb;
+}
+
+.bag,
+.scrolls,
+.reminders,
+.reminder {
+  display: flex;
+  align-items: center;
+}
+
+.bag {
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px #000;
+}
+.bag svg { font-size: 22px; }
+
+.scrolls {
+  justify-content: flex-end;
+  margin-right: -4px;
+  font-size: 22px;
+}
+.scrolls > * + * { margin-left: -9px; }
+.scrolls svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6)); }
+.gone { opacity: 0.22; filter: grayscale(1); }
+
+.reminders { gap: 4px; }
+.reminder {
+  gap: 3px;
+  height: 25px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: rgba(14, 9, 7, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 160, 0.3);
+  font-size: 17px;
+}
+
+/* The scroll is much narrower than its square. */
+.reminder svg:last-child { margin: 0 -4px; }
+
+.stack { display: flex; }
+.stack img { width: 15px; height: 15px; }
+.stack img + img { margin-left: -8px; }
+
+.gives {
+  border: solid transparent;
+  border-width: 3.5px 0 3.5px 5px;
+  border-left-color: currentColor;
+}
+
+/* ─── Squares ────────────────────────────────────────────────────────────── */
 
 .board {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: var(--cell-gap, 6px);
-  padding: 10px;
-  border-radius: var(--radius);
-  background: #1f2c3a;
-  border: 1px solid var(--border-strong);
 }
 
+/* The gap belongs to the squares, so that the path can count in whole ones. */
 .cell {
   position: relative;
-  width: var(--cell, 50px);
-  height: var(--cell, 50px);
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 42%, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.26) 70%);
+  width: calc(var(--cell, 50px) + var(--cell-gap, 6px));
+  height: calc(var(--cell, 50px) + var(--cell-gap, 6px));
+}
+
+.cell::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--cell-gap, 6px) / 2);
+  border-radius: 6px;
+  background: linear-gradient(160deg, #d8cdb5, #c4b697);
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.7),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.07);
+    inset 0 0 0 1.5px #6d5c43,
+    inset 0 2px 5px rgba(50, 30, 10, 0.4),
+    0 1px 0 rgba(255, 220, 170, 0.22);
   transition: box-shadow 0.15s ease, background 0.15s ease;
 }
 
-/* An empty well shows its own floor. */
-.cell.vacant::after {
-  content: '';
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.38);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.05);
+.centre::before { background: linear-gradient(160deg, #d3a877, #bd8d5a); }
+
+/* Tokens that can be taken lie on a lit square. */
+.selectable::before {
+  background: linear-gradient(160deg, #fff6dc, #f3dfae);
+  box-shadow: inset 0 0 0 2px var(--accent), 0 0 8px rgba(248, 207, 122, 0.4);
 }
 
-/* Cells the player can act on glow from inside the well. */
-.cell.selectable {
-  background: radial-gradient(circle at 50% 42%, rgba(224, 165, 68, 0.22) 0%, rgba(0, 0, 0, 0.3) 72%);
-  box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.6),
-    inset 0 0 0 1.5px rgba(224, 165, 68, 0.5),
-    0 0 12px -2px rgba(224, 165, 68, 0.45);
+.highlight::before {
+  background: linear-gradient(160deg, #ffe7a6, #ffcf62);
+  box-shadow: inset 0 0 0 2.5px #fff3cd, 0 0 14px 1px rgba(248, 207, 122, 0.85);
 }
 
-.cell.highlight {
-  background: radial-gradient(circle at 50% 42%, rgba(248, 207, 122, 0.3) 0%, rgba(0, 0, 0, 0.28) 72%);
-  box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.55),
-    inset 0 0 0 2px var(--accent-strong),
-    0 0 18px -2px rgba(248, 207, 122, 0.7);
-}
+.cell > * { z-index: 2; }
 
-/*
- * Gold cannot be taken with the take-tokens action, so it is dimmed here most
- * of the time. At 0.3 it read as broken artwork rather than an unavailable
- * piece, so the dim is gentler and desaturates rather than fading out.
- */
-.cell.dimmed > * {
-  opacity: 0.55;
-  filter: saturate(0.55);
+.dimmed > * {
+  filter: saturate(0.55) brightness(0.78);
   pointer-events: none;
 }
+
+/* ─── The way round ──────────────────────────────────────────────────────── */
+
+.path {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.path polyline {
+  fill: none;
+  stroke: #54452f;
+  stroke-width: 0.03;
+  opacity: 0.75;
+}
+
+.path path { fill: #3d3120; }

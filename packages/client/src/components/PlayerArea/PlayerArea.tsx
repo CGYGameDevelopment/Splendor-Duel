@@ -13,7 +13,8 @@ import {
 } from '@splendor-duel/game-engine';
 import { Token } from '../Token/Token';
 import { Card } from '../Card/Card';
-import { RoyalCard } from '../RoyalCards/RoyalCards';
+import { Icon } from '../Icon/Icon';
+import type { IconName } from '../Icon/iconName';
 import type { LegalMovesIndex } from '../../actions/legalMovesIndex';
 import styles from './PlayerArea.module.css';
 
@@ -32,6 +33,10 @@ export interface PlayerAreaProps {
 const isGemColor = (c: TokenColor): c is (typeof GEM_COLORS)[number] =>
   (GEM_COLORS as TokenColor[]).includes(c);
 
+/**
+ * One player's side of the table, in pictures: what each means is in its title.
+ * Anything the player has none of is left out or stepped back.
+ */
 export function PlayerArea({
   state,
   legal,
@@ -58,109 +63,90 @@ export function PlayerArea({
     <div className={`surface ${styles.player} ${isActive ? styles.active : ''}`}>
       <div className={styles.header}>
         <span className={styles.name}>{name}</span>
-        {isViewer && <span className={styles.youBadge}>You</span>}
-        {isActive && <span className={styles.turnTag}>To move</span>}
-      </div>
-
-      <div className={styles.stats}>
-        <Stat label="Prestige" value={player.prestige} goal={PRESTIGE_WIN} />
-        <Stat label="Crowns" value={player.crowns} goal={CROWNS_WIN} />
-        <Stat label="Tokens" value={tokenTotal} goal={MAX_TOKENS} />
-        <Stat label="Privileges" value={player.privileges} />
+        <span className={styles.stats}>
+          <Stat icon="prestige" label="Prestige" value={player.prestige} goal={PRESTIGE_WIN} />
+          <Stat icon="crown" label="Crowns" value={player.crowns} goal={CROWNS_WIN} />
+          <Stat icon="tokens" label="Tokens" value={tokenTotal} goal={MAX_TOKENS} />
+          <Stat icon="scroll" label="Privileges" value={player.privileges} />
+        </span>
       </div>
 
       {/*
-        One column per colour, so tokens, card bonuses and colour prestige for
-        the same gem line up and the columns never shift as counts change.
+        One column per colour, so tokens and cards of the same gem line up and
+        the columns never shift as counts change.
       */}
       <div className={styles.gemGrid}>
-        <span className={styles.rowLabel}>Tokens</span>
         {TOKEN_COLORS.map(c => {
           const n = player.tokens[c];
           const clickable =
             takeMode && !!onTakeOpponentToken && n > 0 && legal.takeOpponentByColor.has(c);
           return (
-            <span key={c} className={`${styles.cell} ${n === 0 ? styles.zero : ''}`}>
-              <Token
-                color={c}
-                size="sm"
-                onClick={clickable ? () => onTakeOpponentToken(c) : undefined}
-                title={clickable ? `Take ${c} from opponent` : undefined}
-              />
-              <span className={styles.count}>{n}</span>
-            </span>
+            <div key={c} className={styles.column}>
+              <span className={`${styles.cell} ${n === 0 ? styles.zero : ''}`}>
+                <Token
+                  color={c}
+                  size="sm"
+                  onClick={clickable ? () => onTakeOpponentToken(c) : undefined}
+                  title={clickable ? `Take ${c} from opponent` : `${n} ${c}`}
+                />
+                {n > 0 && <span className={styles.count}>{n}</span>}
+              </span>
+              {isGemColor(c) && bonuses[c] > 0 && (
+                <span
+                  className={`${styles.bonus} ${styles[`bonus-${c}`]}`}
+                  title={`Cards: ${bonuses[c]} ${c} bonus, ${colorPrestige[c]} of the ${COLOR_PRESTIGE_WIN} prestige in one colour that wins`}
+                >
+                  {bonuses[c]}
+                  {colorPrestige[c] > 0 && (
+                    <span className={styles.colorPoints}><Icon name="prestige" />{colorPrestige[c]}</span>
+                  )}
+                </span>
+              )}
+            </div>
           );
         })}
-
-        <span className={styles.rowLabel}>Bonus</span>
-        {TOKEN_COLORS.map(c => (
-          <span key={c} className={styles.cell}>
-            {isGemColor(c) && (
-              <span className={`${styles.bonus} ${styles[`bonus-${c}`]} ${bonuses[c] === 0 ? styles.zero : ''}`}>
-                {bonuses[c]}
-              </span>
-            )}
-          </span>
-        ))}
-
-        <span className={styles.rowLabel} title={`${COLOR_PRESTIGE_WIN} prestige in one colour wins`}>
-          Points
-        </span>
-        {TOKEN_COLORS.map(c => (
-          <span key={c} className={styles.cell}>
-            {isGemColor(c) && (
-              <span className={`${styles.colorPoints} ${colorPrestige[c] === 0 ? styles.zero : ''}`}>
-                {colorPrestige[c]}
-              </span>
-            )}
-          </span>
-        ))}
       </div>
 
-      <div className={styles.section}>
-        <div className={styles.sectionLabel}>Reserved</div>
-        <div className={styles.reserved}>
-          {player.reservedCardCount === 0 && <span className={styles.none}>None</span>}
-          {isViewer
-            ? player.reservedCards.map(card => {
-                const canBuy = isMyTurn && (legal.purchaseByCard.get(card.id)?.length ?? 0) > 0;
-                return (
-                  <Card
-                    key={card.id}
-                    card={card}
-                    canBuy={canBuy}
-                    onBuy={canBuy ? () => onBuyReserved(card.id) : undefined}
-                  />
-                );
-              })
-            : Array.from({ length: player.reservedCardCount }).map((_, i) => (
-                <span key={i} className={styles.hiddenCard} title="Face-down reserved card" />
-              ))}
-        </div>
-      </div>
-
-      {player.royalCards.length > 0 && (
-        <div className={styles.section}>
-          <div className={styles.sectionLabel}>Royals</div>
-          <div className={styles.royals}>
-            {player.royalCards.map(card => (
-              <RoyalCard key={card.id} card={card} />
-            ))}
-          </div>
+      {(player.reservedCardCount > 0 || player.royalCards.length > 0) && (
+        <div className={styles.cards}>
+          {player.reservedCardCount > 0 && (
+            <div className={styles.reserved} role="group" aria-label="Reserved cards">
+              {isViewer
+                ? player.reservedCards.map(card => {
+                    const canBuy = isMyTurn && (legal.purchaseByCard.get(card.id)?.length ?? 0) > 0;
+                    return (
+                      <Card
+                        key={card.id}
+                        card={card}
+                        canBuy={canBuy}
+                        onBuy={canBuy ? () => onBuyReserved(card.id) : undefined}
+                      />
+                    );
+                  })
+                : Array.from({ length: player.reservedCardCount }).map((_, i) => (
+                    <span key={i} className={styles.hiddenCard} title="Face-down reserved card" />
+                  ))}
+            </div>
+          )}
+          {player.royalCards.map(card => (
+            <span key={card.id} className={styles.royal} title={`Royal card: ${card.points} prestige`}>
+              <Icon name="crown" />{card.points}
+            </span>
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-function Stat({ label, value, goal }: { label: string; value: number; goal?: number }) {
+function Stat({ icon, label, value, goal }: { icon: IconName; label: string; value: number; goal?: number }) {
+  const inWords = `${label}: ${value}${goal === undefined ? '' : ` of ${goal}`}`;
   return (
-    <span className={styles.stat}>
-      <span className={styles.statValue}>
-        {value}
-        {goal !== undefined && <span className={styles.statGoal}>/{goal}</span>}
+    <span className={`${styles.stat} ${value === 0 ? styles.zero : ''}`} title={inWords}>
+      <Icon name={icon} label={inWords} />
+      <span aria-hidden="true">
+        {value}{goal !== undefined && <span className={styles.statGoal}>/{goal}</span>}
       </span>
-      <span className={styles.statLabel}>{label}</span>
     </span>
   );
 }
