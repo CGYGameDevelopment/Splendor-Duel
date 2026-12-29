@@ -1,6 +1,6 @@
 import type { GameState, Action, TokenColor, GemColor, Card, TokenPool } from './types';
 import { isValidTokenLine } from './board';
-import { netCost, canAfford, GEM_COLORS, MAX_RESERVED, totalTokens, MAX_TOKENS, MAX_TOKENS_IN_LINE, TOKEN_COLORS, CARD_LEVELS, unlockedColors } from './helpers';
+import { BOARD_SIZE, netCost, canAfford, GEM_COLORS, MAX_RESERVED, totalTokens, MAX_TOKENS, MAX_TOKENS_IN_LINE, TOKEN_COLORS, CARD_LEVELS, unlockedColors } from './helpers';
 
 // ─── Input ────────────────────────────────────────────────────────────────────
 
@@ -104,30 +104,19 @@ function mandatoryMoves(state: LegalMovesState): Action[] {
   return moves;
 }
 
+/** Every line of 1 through MAX_TOKENS_IN_LINE cells: shorter first, then by cell. */
+const TOKEN_LINES: readonly (readonly number[])[] = Array.from(
+  { length: MAX_TOKENS_IN_LINE },
+  (_, i) => combinations(Array.from({ length: BOARD_SIZE }, (__, cell) => cell), i + 1)
+    .filter(isValidTokenLine),
+).flat();
+
 // Take up to 3 tokens in a line
 function takeTokenMoves(state: LegalMovesState): Action[] {
-  const moves: Action[] = [];
-  const board = state.board;
-
-  // Find all non-null, non-gold cell indices
-  const tokenIndices = getAvailableBoardIndices(board);
-
-  // Generate all valid lines of 1 through MAX_TOKENS_IN_LINE
-  const seen = new Set<string>();
-
-  for (let len = 1; len <= MAX_TOKENS_IN_LINE; len++) {
-    for (const combo of combinations(tokenIndices, len)) {
-      if (isValidTokenLine(combo)) {
-        const key = combo.join(',');
-        if (!seen.has(key)) {
-          seen.add(key);
-          moves.push({ type: 'TAKE_TOKENS', indices: combo });
-        }
-      }
-    }
-  }
-
-  return moves;
+  const takeable = new Set(getAvailableBoardIndices(state.board));
+  return TOKEN_LINES
+    .filter(line => line.every(cell => takeable.has(cell)))
+    .map(line => ({ type: 'TAKE_TOKENS', indices: [...line] }));
 }
 
 // Reserve from pyramid (by card id) or from deck top

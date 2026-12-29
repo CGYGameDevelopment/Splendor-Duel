@@ -71,7 +71,7 @@ The lobby fills in the matching server address. If the page does not load, allow
 
 `packages/client` can play the AI by itself: open the page and press **Play the AI**. The rules,
 the network and the search all run on the device, so the built page works from any static host. The
-first game downloads the network (12 MB). The game is kept in the browser's storage and survives a
+first game downloads the network (4 MB). The game is kept in the browser's storage and survives a
 reload or a closed tab. The start screen sets who goes first and how long the AI may think per
 decision.
 
@@ -199,7 +199,9 @@ Workers cannot share memory on a plain static host, so each searches its own wor
 counts are added up. The bot is given only what `toClientState` shows its seat, plus the cards it saw
 reserved from the pyramid.
 
-`wasm/network.wasm` and `wasm/network.bin` are committed because the hosting build has only Node.
+The files in `wasm/` are committed because the hosting build has only Node. `export_network.py` drops
+neurons that hardly ever fire and rounds the big matrices to 8 bits, which makes the bot about three
+times faster and leaves its judgement all but unchanged.
 After training a new model or changing `network.c`, remake them and the test's fixture, then check
 the port against Python:
 

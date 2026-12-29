@@ -1,4 +1,5 @@
 import type { Action } from '@splendor-duel/game-engine';
+import type { NetworkCode } from './network';
 import type { Budget, Progress, SearchJob, Searcher } from './searcher';
 import type { WorkerCall, WorkerReply, WorkerRequest } from './worker';
 
@@ -39,8 +40,8 @@ export class WorkerSearcher implements Searcher {
     worker.onerror = event => this.fail(new Error(event.message || 'a worker could not start'));
   }
 
-  load(wasm: ArrayBuffer, model: ArrayBuffer, maxWorlds: number): Promise<null> {
-    return this.call<null>({ type: 'load', wasm, model, maxWorlds });
+  load(code: NetworkCode, model: ArrayBuffer, maxWorlds: number): Promise<null> {
+    return this.call<null>({ type: 'load', code, model, maxWorlds });
   }
 
   start(job: SearchJob): Promise<readonly Action[]> {
