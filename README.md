@@ -83,6 +83,10 @@ npm run preview --workspace=packages/client
 To host it on Cloudflare Pages, use that build command and the output folder `packages/client/dist`.
 Online games against a person still need the server; enter its address on the start screen.
 
+Cloudflare rebuilds the site each time something reaches `main`. If it says the project is
+disconnected from Git, give its GitHub app access to this repository again (GitHub → Settings →
+Applications → Cloudflare Workers and Pages → Configure). The next change to `main` starts a build.
+
 To see how well a phone copes, open `/check.html` on it. It measures how many positions per second the
 AI looks at with 1 to 4 workers and, in the full check, whether the phone slows down over 10 minutes.
 
