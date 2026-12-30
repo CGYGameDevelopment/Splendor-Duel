@@ -1,11 +1,12 @@
 /** A Web Worker holding its own copy of the network, searching its share of the worlds. */
 import type { Action } from '@splendor-duel/game-engine';
 import { loadNetwork } from './network';
+import type { NetworkCode } from './network';
 import { LocalSearcher } from './searcher';
 import type { Budget, Progress, SearchJob } from './searcher';
 
 export type WorkerCall =
-  | { type: 'load'; wasm: ArrayBuffer; model: ArrayBuffer; maxWorlds: number }
+  | { type: 'load'; code: NetworkCode; model: ArrayBuffer; maxWorlds: number }
   | { type: 'start'; job: SearchJob }
   | { type: 'run'; budget: Budget };
 
@@ -25,7 +26,7 @@ let searcher: LocalSearcher | null = null;
 
 async function handle(call: WorkerCall): Promise<readonly Action[] | Progress | null> {
   if (call.type === 'load') {
-    searcher = new LocalSearcher(await loadNetwork(call.wasm, call.model, call.maxWorlds));
+    searcher = new LocalSearcher(await loadNetwork(call.code, call.model, call.maxWorlds));
     return null;
   }
   if (!searcher) throw new Error('The network is not loaded');

@@ -2,9 +2,11 @@
  * The arithmetic of PolicyValueNet (packages/ai-trainer/src/ai_trainer/model.py)
  * for WebAssembly with 128-bit SIMD. Nothing else of the bot lives here.
  *
- * Built by scripts/build_wasm.py into network.wasm, which is committed.
+ * Built by scripts/build_wasm.py into network.wasm, and into network-plain.wasm
+ * for browsers without relaxed SIMD. Both are committed, and give the same
+ * numbers.
  *
- * Nearly all the time goes into multiplying vectors by weight matrices. Two
+ * Nearly all the time goes into multiplying vectors by weight matrices. Three
  * things make that quick:
  *
  *   panels    A matrix is stored in strips of 8 outputs, so one strip's results
@@ -13,6 +15,13 @@
  *             bigger than the caches, are read from memory once per batch.
  *   sparsity  Most inputs are zero: one-hot features and whatever a ReLU cut off.
  *             Each position lists its non-zero inputs once and skips the rest.
+ *             Where few remain, the matrix is stored by input instead of in
+ *             panels, so that what is needed of it lies together; see Sparse.
+ *   bytes     The big matrices whose inputs are mostly not zero work on 8-bit
+ *             integers, sixteen at a time; see Quantized.
+ *
+ * scripts/export_network.py also leaves out neurons that hardly ever fire, so the
+ * inside of each block is narrower than in PyTorch.
  */
 
 #include <stdint.h>
@@ -32,12 +41,13 @@ enum {
   CARD_DIM = 64,
   GROUPS = 6,
   POOLED = 2 * GROUPS * CARD_DIM,
-  STEM_IN = POOLED + OBS_DIM - OBS_BOARD,
+  STEM_REST = OBS_DIM - OBS_BOARD,
   COLORS = 6, /* takeable: five gems and pearl */
   LINES = 145,
   MISC = 29,
   ACTIONS = 358,
   PANEL = 8,
+  WIDE_PANEL = 32,
   LANES = PANEL / 4,
   MAX_DEPTH = 16,
 };
@@ -71,17 +81,39 @@ typedef struct {
   float *bias;   /* padded to whole panels */
 } Linear;
 
+/* As Linear, for inputs that are nearly all zero. `out` is a multiple of PANEL. */
+typedef struct {
+  int in, out;
+  float *weight; /* [in][out] */
+  float *bias;
+} Sparse;
+
+/*
+ * A matrix of 8-bit weights for inputs of 7 bits, 0 to 127. Output o is
+ * step[o] * (the integer sum) + bias[o]. How inputs are brought into that range
+ * is up to the caller; the exporter has folded undoing it into step and bias.
+ */
+typedef struct {
+  int in, out;    /* in is a multiple of 4 */
+  int8_t *weight; /* panels of [in / 4][WIDE_PANEL][4] */
+  float *step, *bias;
+} Quantized;
+
 typedef struct {
   float *scale, *shift;
 } Norm;
 
 typedef struct {
-  Norm norm;
-  Linear fc1, fc2;
+  Norm norm; /* its output is in the 7-bit range of fc1 */
+  Quantized fc1;
+  Sparse fc2;
 } Block;
 
 static int width, depth, max_batch;
-static Linear card1, card2, stem, line_worth, cell_position, cell_color, card_ctx, score1, score2,
+static Quantized stem_cards;
+static float *stem_cards_scale;
+static Sparse stem_rest;
+static Linear card1, card2, line_worth, cell_position, cell_color, card_ctx, score1, score2,
     misc, value1, value2, belief;
 static Norm out_norm;
 static Block blocks[MAX_DEPTH];
@@ -144,6 +176,98 @@ static void linear(const Linear *l, const float *x, int x_stride, int rows, floa
   }
 }
 
+/* y += x W^T + b for rows of `x`, `x_stride` apart. */
+static void sparse_onto(const Sparse *l, const float *x, int x_stride, int rows, float *y) {
+  const int out = l->out;
+  for (int r = 0; r < rows; r++, x += x_stride, y += out) {
+    int n = 0;
+    for (int i = 0; i < l->in; i++) {
+      nonzero_at[n] = i;
+      n += x[i] != 0;
+    }
+    for (int o = 0; o < out; o += 4)
+      wasm_v128_store(y + o, wasm_f32x4_add(wasm_v128_load(y + o), wasm_v128_load(l->bias + o)));
+    int k = 0;
+    for (; k + 4 <= n; k += 4) {
+      const int32_t *at = nonzero_at + k;
+      const float *wa = l->weight + at[0] * out, *wb = l->weight + at[1] * out;
+      const float *wc = l->weight + at[2] * out, *wd = l->weight + at[3] * out;
+      const v128_t a = wasm_v128_load32_splat(x + at[0]), b = wasm_v128_load32_splat(x + at[1]);
+      const v128_t c = wasm_v128_load32_splat(x + at[2]), d = wasm_v128_load32_splat(x + at[3]);
+      for (int o = 0; o < out; o += 4) {
+        v128_t ab = wasm_f32x4_add(wasm_f32x4_mul(a, wasm_v128_load(wa + o)),
+                                   wasm_f32x4_mul(b, wasm_v128_load(wb + o)));
+        v128_t cd = wasm_f32x4_add(wasm_f32x4_mul(c, wasm_v128_load(wc + o)),
+                                   wasm_f32x4_mul(d, wasm_v128_load(wd + o)));
+        wasm_v128_store(y + o, wasm_f32x4_add(wasm_v128_load(y + o), wasm_f32x4_add(ab, cd)));
+      }
+    }
+    for (; k < n; k++) {
+      const float *w = l->weight + nonzero_at[k] * out;
+      const v128_t a = wasm_v128_load32_splat(x + nonzero_at[k]);
+      for (int o = 0; o < out; o += 4)
+        wasm_v128_store(y + o, wasm_f32x4_add(wasm_v128_load(y + o),
+                                              wasm_f32x4_mul(a, wasm_v128_load(w + o))));
+    }
+  }
+}
+
+/* Rounds four vectors of floats to integers, limited to 0..127. */
+static v128_t to_bytes(v128_t a, v128_t b, v128_t c, v128_t d) {
+  const v128_t half = wasm_f32x4_splat(0.5f);
+  a = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_add(a, half));
+  b = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_add(b, half));
+  c = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_add(c, half));
+  d = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_add(d, half));
+  const v128_t bytes =
+      wasm_u8x16_narrow_i16x8(wasm_i16x8_narrow_i32x4(a, b), wasm_i16x8_narrow_i32x4(c, d));
+  return wasm_u8x16_min(bytes, wasm_i8x16_splat(127));
+}
+
+/*
+ * Adds to each 32-bit lane of `sum` the products of its four byte pairs. With
+ * `x` in 0..127 the relaxed instruction has only one possible result.
+ */
+static v128_t add_products(v128_t sum, v128_t weight, v128_t x) {
+#ifdef __wasm_relaxed_simd__
+  return wasm_i32x4_relaxed_dot_i8x16_i7x16_add(weight, x, sum);
+#else
+  const v128_t low = wasm_i16x8_extmul_low_i8x16(weight, x);
+  const v128_t high = wasm_i16x8_extmul_high_i8x16(weight, x);
+  const v128_t pairs = wasm_i16x8_add(wasm_i16x8_shuffle(low, high, 0, 2, 4, 6, 8, 10, 12, 14),
+                                      wasm_i16x8_shuffle(low, high, 1, 3, 5, 7, 9, 11, 13, 15));
+  return wasm_i32x4_add(sum, wasm_i32x4_extadd_pairwise_i16x8(pairs));
+#endif
+}
+
+/* As `linear`, for `x` in 0..127. Rows of `y` are `y_stride` apart. */
+static void quantized(const Quantized *q, const uint8_t *x, int rows, float *y, int y_stride) {
+  enum { VECTORS = WIDE_PANEL / 4 };
+  const int in = q->in;
+  for (int p = 0; p < q->out; p += WIDE_PANEL) {
+    const int8_t *panel = q->weight + p * in;
+    for (int r = 0; r < rows; r++) {
+      const uint8_t *row = x + r * in;
+      v128_t sum[VECTORS];
+#pragma clang loop unroll(full)
+      for (int k = 0; k < VECTORS; k++) sum[k] = wasm_i32x4_splat(0);
+      for (int i = 0; i < in; i += 4) {
+        const v128_t four = wasm_v128_load32_splat(row + i);
+        const int8_t *weight = panel + i * WIDE_PANEL;
+#pragma clang loop unroll(full)
+        for (int k = 0; k < VECTORS; k++)
+          sum[k] = add_products(sum[k], wasm_v128_load(weight + 16 * k), four);
+      }
+      for (int k = 0; k < VECTORS; k++) {
+        const v128_t scaled =
+            wasm_f32x4_mul(wasm_f32x4_convert_i32x4(sum[k]), wasm_v128_load(q->step + p + 4 * k));
+        wasm_v128_store(y + r * y_stride + p + 4 * k,
+                        wasm_f32x4_add(scaled, wasm_v128_load(q->bias + p + 4 * k)));
+      }
+    }
+  }
+}
+
 static void relu(float *x, int n) {
   for (int i = 0; i < n; i++) x[i] = x[i] > 0 ? x[i] : 0;
 }
@@ -175,26 +299,46 @@ static void normalize(const Norm *norm, const float *x, float *y) {
 
 /* -- Loading ---------------------------------------------------------------- */
 
-/* Every tensor of the model file in order. `in` is 0 for a plain vector. */
+/*
+ * Every tensor of the model file in order. `in` is 0 for a plain vector. In the
+ * file a matrix is stored by output; `by_input` ones are turned when loaded.
+ */
 typedef struct {
-  float *to;
+  void *to;
   int in, out;
+  int bytes; /* per number: 1 for integers, 2 and 4 for floats of that size */
+  int by_input;
 } Tensor;
 
-static Tensor tensors[2 * (13 + 2 * MAX_DEPTH) + 2 * (1 + MAX_DEPTH)];
+static Tensor tensors[4 + 2 * 14 + 7 * MAX_DEPTH];
 static int tensor_count;
-static uint16_t *staging;
+static void *staging;
 
 static void add_linear(Linear *l, int in, int out) {
   *l = (Linear){in, out, floats(in * padded(out)), floats(padded(out))};
-  tensors[tensor_count++] = (Tensor){l->weight, in, out};
-  tensors[tensor_count++] = (Tensor){l->bias, 0, out};
+  tensors[tensor_count++] = (Tensor){l->weight, in, out, 2, 0};
+  tensors[tensor_count++] = (Tensor){l->bias, 0, out, 2, 0};
+}
+
+static void add_sparse(Sparse *l, int in, int out) {
+  *l = (Sparse){in, out, floats(in * out), floats(out)};
+  tensors[tensor_count++] = (Tensor){l->weight, in, out, 2, 1};
+  tensors[tensor_count++] = (Tensor){l->bias, 0, out, 2, 0};
+}
+
+/* `out` is a whole number of wide panels; the exporter sees to it. */
+static void add_quantized(Quantized *q, int in, int out) {
+  if (in % 4 || out % WIDE_PANEL) __builtin_trap();
+  *q = (Quantized){in, out, allocate((uintptr_t)in * out), floats(out), floats(out)};
+  tensors[tensor_count++] = (Tensor){q->weight, in, out, 1, 0};
+  tensors[tensor_count++] = (Tensor){q->step, 0, out, 4, 0};
+  tensors[tensor_count++] = (Tensor){q->bias, 0, out, 4, 0};
 }
 
 static void add_norm(Norm *n) {
   *n = (Norm){floats(width), floats(width)};
-  tensors[tensor_count++] = (Tensor){n->scale, 0, width};
-  tensors[tensor_count++] = (Tensor){n->shift, 0, width};
+  tensors[tensor_count++] = (Tensor){n->scale, 0, width, 4, 0};
+  tensors[tensor_count++] = (Tensor){n->shift, 0, width, 4, 0};
 }
 
 static float from_half(uint16_t h) {
@@ -209,11 +353,17 @@ static float from_half(uint16_t h) {
   return f.value;
 }
 
+/* In bytes. */
+EXPORT(tensor_size) int tensor_size(int i) {
+  return tensors[i].out * (tensors[i].in ? tensors[i].in : 1) * tensors[i].bytes;
+}
+
 static float *obs, *logits, *values, *beliefs;
 static int32_t *card_ids;
-static float *cards_hidden, *cards, *stem_in, *hidden, *normed, *inner, *delta;
+static float *cards_hidden, *cards, *stem_in, *hidden, *normed, *inner;
 static float *out_worth, *out_position, *out_color, *out_ctx, *score_in, *score_hidden, *out_score,
     *out_misc, *value_hidden, *out_value, *out_belief;
+static uint8_t *bytes_in;
 static int32_t *score_slot;
 static uint8_t line_cells[LINES][3];
 static uint8_t line_length[LINES];
@@ -246,20 +396,29 @@ static void build_lines(void) {
   if (n != LINES) __builtin_trap();
 }
 
+/* The width inside each block, to be filled in before init. */
+static int32_t inner_width[MAX_DEPTH];
+EXPORT(inner_width_at) int32_t *inner_width_at(void) { return inner_width; }
+
 /* Allocates everything. Call once, then load_tensor for each tensor. */
 EXPORT(init) void init(int width_, int depth_, int max_batch_) {
-  if (width_ % PANEL || depth_ > MAX_DEPTH) __builtin_trap();
+  if (width_ % WIDE_PANEL || depth_ > MAX_DEPTH) __builtin_trap();
   width = width_, depth = depth_, max_batch = max_batch_;
   heap_top = (uintptr_t)&__heap_base;
   tensor_count = 0;
+  int widest = width;
 
   add_linear(&card1, CARD_FEATURES, CARD_DIM);
   add_linear(&card2, CARD_DIM, CARD_DIM);
-  add_linear(&stem, STEM_IN, width);
+  stem_cards_scale = floats(POOLED);
+  tensors[tensor_count++] = (Tensor){stem_cards_scale, 0, POOLED, 4, 0};
+  add_quantized(&stem_cards, POOLED, width);
+  add_sparse(&stem_rest, STEM_REST, width);
   for (int i = 0; i < depth; i++) {
     add_norm(&blocks[i].norm);
-    add_linear(&blocks[i].fc1, width, width);
-    add_linear(&blocks[i].fc2, width, width);
+    add_quantized(&blocks[i].fc1, width, inner_width[i]);
+    add_sparse(&blocks[i].fc2, inner_width[i], width);
+    if (inner_width[i] > widest) widest = inner_width[i];
   }
   add_norm(&out_norm);
   add_linear(&line_worth, width, COLORS + COLORS * COLORS + COLORS + 3);
@@ -282,11 +441,11 @@ EXPORT(init) void init(int width_, int depth_, int max_batch_) {
 
   cards_hidden = floats(b * CARD_SLOTS * CARD_DIM);
   cards = floats(b * CARD_SLOTS * CARD_DIM);
-  stem_in = floats(b * STEM_IN);
+  stem_in = floats(POOLED);
+  bytes_in = allocate(b * (width > POOLED ? width : POOLED));
   hidden = floats(b * width);
   normed = floats(b * width);
-  inner = floats(b * width);
-  delta = floats(b * width);
+  inner = floats(b * widest);
   out_worth = floats(b * padded(line_worth.out));
   out_position = floats(b * padded(cell_position.out));
   out_color = floats(b * padded(cell_color.out));
@@ -303,39 +462,55 @@ EXPORT(init) void init(int width_, int depth_, int max_batch_) {
   /* The most rows x inputs any layer is given: the cards, or the widest layer. */
   int most = CARD_SLOTS * CARD_DIM;
   if (BUYABLE_SLOTS * 2 * CARD_DIM > most) most = BUYABLE_SLOTS * 2 * CARD_DIM;
-  if (STEM_IN > most) most = STEM_IN;
-  if (width > most) most = width;
+  if (STEM_REST > most) most = STEM_REST;
+  if (widest > most) most = widest;
   nonzero_value = floats(b * most);
   nonzero_at = allocate(b * most * sizeof(int32_t));
   nonzero_count = allocate(b * CARD_SLOTS * sizeof(int32_t));
 
   int largest = 0;
   for (int i = 0; i < tensor_count; i++) {
-    const int n = tensors[i].out * (tensors[i].in ? tensors[i].in : 1);
-    if (n > largest) largest = n;
+    if (tensor_size(i) > largest) largest = tensor_size(i);
   }
-  staging = allocate(largest * sizeof(uint16_t));
+  staging = allocate(largest);
   build_lines();
 }
 
 EXPORT(obs_dim) int obs_dim(void) { return OBS_DIM; }
 EXPORT(tensors_expected) int tensors_expected(void) { return tensor_count; }
-EXPORT(tensor_size) int tensor_size(int i) {
-  return tensors[i].out * (tensors[i].in ? tensors[i].in : 1);
-}
-EXPORT(staging_at) uint16_t *staging_at(void) { return staging; }
+EXPORT(staging_at) void *staging_at(void) { return staging; }
 
-/* Unpacks tensor `i` from the 16-bit floats in the staging area. */
+/* Unpacks tensor `i` from the staging area. */
 EXPORT(load_tensor) void load_tensor(int i) {
   const Tensor t = tensors[i];
+  if (t.bytes == 4) {
+    __builtin_memcpy(t.to, staging, (unsigned long)tensor_size(i));
+    return;
+  }
+  if (t.bytes == 1) {
+    const int8_t *from = staging;
+    for (int o = 0; o < t.out; o++) {
+      int8_t *panel = (int8_t *)t.to + o / WIDE_PANEL * WIDE_PANEL * t.in;
+      for (int k = 0; k < t.in; k++)
+        panel[k / 4 * 4 * WIDE_PANEL + o % WIDE_PANEL * 4 + k % 4] = from[o * t.in + k];
+    }
+    return;
+  }
+  const uint16_t *from = staging;
+  float *to = t.to;
   if (!t.in) {
-    for (int o = 0; o < padded(t.out); o++) t.to[o] = o < t.out ? from_half(staging[o]) : 0;
+    for (int o = 0; o < padded(t.out); o++) to[o] = o < t.out ? from_half(from[o]) : 0;
+    return;
+  }
+  if (t.by_input) {
+    for (int o = 0; o < t.out; o++)
+      for (int k = 0; k < t.in; k++) to[k * t.out + o] = from_half(from[o * t.in + k]);
     return;
   }
   for (int o = 0; o < padded(t.out); o++) {
-    float *panel = t.to + o / PANEL * PANEL * t.in;
+    float *panel = to + o / PANEL * PANEL * t.in;
     for (int k = 0; k < t.in; k++)
-      panel[k * PANEL + o % PANEL] = o < t.out ? from_half(staging[o * t.in + k]) : 0;
+      panel[k * PANEL + o % PANEL] = o < t.out ? from_half(from[o * t.in + k]) : 0;
   }
 }
 
@@ -410,17 +585,27 @@ EXPORT(evaluate) void evaluate(int n, int want_belief) {
   relu(cards, n * CARD_SLOTS * CARD_DIM);
 
   for (int b = 0; b < n; b++) {
-    float *in = stem_in + b * STEM_IN;
-    pool_cards(cards + b * CARD_SLOTS * CARD_DIM, in);
-    for (int i = OBS_BOARD; i < OBS_DIM; i++) in[POOLED + i - OBS_BOARD] = obs[b * OBS_DIM + i];
+    pool_cards(cards + b * CARD_SLOTS * CARD_DIM, stem_in);
+    for (int i = 0; i < POOLED; i += 16) {
+      v128_t part[4];
+      for (int k = 0; k < 4; k++)
+        part[k] = wasm_f32x4_mul(wasm_v128_load(stem_in + i + 4 * k),
+                                 wasm_v128_load(stem_cards_scale + i + 4 * k));
+      wasm_v128_store(bytes_in + b * POOLED + i, to_bytes(part[0], part[1], part[2], part[3]));
+    }
   }
-  linear(&stem, stem_in, STEM_IN, n, hidden);
+  quantized(&stem_cards, bytes_in, n, hidden, width);
+  sparse_onto(&stem_rest, obs + OBS_BOARD, OBS_DIM, n, hidden);
   for (int d = 0; d < depth; d++) {
     for (int b = 0; b < n; b++) normalize(&blocks[d].norm, hidden + b * width, normed + b * width);
-    linear(&blocks[d].fc1, normed, width, n, inner);
-    relu(inner, n * width);
-    linear(&blocks[d].fc2, inner, width, n, delta);
-    for (int i = 0; i < n * width; i++) hidden[i] += delta[i];
+    for (int i = 0; i < n * width; i += 16)
+      wasm_v128_store(bytes_in + i,
+                      to_bytes(wasm_v128_load(normed + i), wasm_v128_load(normed + i + 4),
+                               wasm_v128_load(normed + i + 8), wasm_v128_load(normed + i + 12)));
+    const int narrow = blocks[d].fc1.out;
+    quantized(&blocks[d].fc1, bytes_in, n, inner, narrow);
+    relu(inner, n * narrow);
+    sparse_onto(&blocks[d].fc2, inner, narrow, n, hidden);
   }
   for (int b = 0; b < n; b++) normalize(&out_norm, hidden + b * width, normed + b * width);
   relu(normed, n * width);
